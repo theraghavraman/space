@@ -1,12 +1,12 @@
 # SPACE
 
-A browser tool for space-science data. You can search the public NASA, Copernicus and EUMETSAT catalogues, and open the strange file formats missions use (FITS, NetCDF, HDF5, Zarr, Parquet, point clouds, CAD meshes and more) right in the page. Your files stay on your machine.
+A browser tool for space-science data. You can search the public NASA, Copernicus and EUMETSAT catalogues, and open the strange file formats missions use (FITS, NetCDF, HDF5, Zarr, Parquet, point clouds, CAD meshes and more) right in the page.
 
 Live: https://theraghavraman.github.io/space/
 
 ## What's in it
 
-- **File viewer.** Drop in a file and it picks a viewer:
+- A file viewer. Drop in a file and it picks the right one:
   - images, PDF, tables, JSON/XML/YAML
   - GeoTIFF
   - FITS headers, images and table samples
@@ -21,10 +21,10 @@ Live: https://theraghavraman.github.io/space/
   - ZIP and TAR archives
 
   For anything it can't decode, it shows a hex view and points you to the right official tool.
-- **Converter.** Simple conversions between related formats: image formats, CSV/JSON/YAML, mesh formats, KML or Shapefile to GeoJSON, SQLite query results to CSV or XLSX, and so on.
-- **Mission data finder.** Live search against NASA CMR, the Copernicus Data Space STAC API and EUMETSAT's browse API.
-- **Format atlas.** Notes on about 60 format families used in astronomy, planetary science, Earth observation and telemetry.
-- **Agency directory and tool locker.** Links to the official archives (NASA, ESA, ISRO, JAXA, CNSA, NOAA and others) and to the official validators and readers.
+- A converter for simple conversions between related formats, like image formats, CSV/JSON/YAML, mesh formats, KML or Shapefile to GeoJSON, SQLite query results to CSV or XLSX, and so on.
+- Live catalogue search against NASA CMR, the Copernicus Data Space STAC API and EUMETSAT's browse API.
+- Notes on about 60 format families used in astronomy, planetary science, Earth observation and telemetry.
+- Links to the official archives (NASA, ESA, ISRO, JAXA, CNSA, NOAA and others) and to the official validators and readers.
 
 ## Large FITS files
 

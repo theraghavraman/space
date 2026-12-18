@@ -4,8 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#eaf2f5">
-  <meta name="description" content="SPACE — an independent mission-data observatory for discovering, fetching and inspecting space-science file formats across global agencies.">
+  <meta name="description" content="SPACE — search NASA, Copernicus and EUMETSAT catalogues, and open space-science files (FITS, NetCDF, HDF5, Zarr, Parquet, point clouds and more) right in your browser.">
+  <meta property="og:title" content="SPACE — Mission Data Observatory">
+  <meta property="og:description" content="Find space-science data across agencies and open mission file formats in the browser. Files stay on your device.">
+  <meta property="og:type" content="website">
   <title>SPACE — Mission Data Observatory</title>
+  <script>(function(){var t;try{t=localStorage.getItem("space-theme")}catch(e){}if(t!=="dark"&&t!=="light")t=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);})();</script>
   <link rel="icon" type="image/svg+xml" href="./assets/space.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,45 +28,45 @@
     .tool-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.tool-card{border:1px solid #21405b;background:#0a192a;border-radius:13px;padding:16px}.tool-card .tool-kind{font:10px var(--mono);letter-spacing:1px;color:var(--mint);text-transform:uppercase}.tool-card h3{font:700 14px var(--display);margin:8px 0}.tool-card p{font-size:12px;color:#88a3bd;margin:0 0 11px}.tool-card a{font:11px var(--mono)}.countries{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.country{border:1px solid #1e3c56;background:#0a192a;border-radius:12px;padding:13px}.country b{display:block;font:700 13px var(--display);margin-bottom:5px}.country span{font:10px var(--mono);color:#83a0b9;line-height:1.5}.download-note{font-size:12px;color:#8ba5bd}.footer{padding:50px 0 28px;margin-top:58px;border-top:1px solid #16314b}.footer-grid{display:flex;justify-content:space-between;gap:25px;align-items:flex-start;flex-wrap:wrap}.footer p{font-size:12px;color:#708ba4;max-width:720px}.footer-mark{font:11px var(--mono);letter-spacing:1.2px;color:var(--cyan)}.empty{padding:20px;text-align:center;color:#88a2ba;border:1px dashed #2b4962;border-radius:12px}.hidden{display:none!important}
     @media(max-width:1100px){.topbar-inner{gap:10px}.brand{min-width:180px}.nav{gap:0}.nav a{font-size:10px;padding:8px 6px}.top-actions .btn.ghost{display:none}.top-actions .btn.primary{padding:8px 10px;font-size:10px}.hero{grid-template-columns:1fr minmax(330px,.8fr);gap:18px}.source-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.format-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.countries{grid-template-columns:repeat(4,minmax(0,1fr))}.finder-main{grid-column:span 7}.fetch-card{grid-column:span 5}}
     @media(max-width:820px){.shell{padding:0 18px}.topbar{height:68px}.brand{min-width:unset}.nav{display:none;position:absolute;left:12px;right:12px;top:68px;padding:12px;background:#081626;border:1px solid var(--line);border-radius:14px;box-shadow:0 25px 55px #0009;align-items:stretch;flex-direction:column}.nav.open{display:flex}.nav a{padding:12px}.menu-toggle{display:inline-flex}.top-actions .btn.ghost{display:none}.hero{grid-template-columns:1fr;padding-top:45px;min-height:auto}.hero-art{min-height:350px;max-width:570px;width:100%;margin:0 auto}.hero h1{font-size:clamp(43px,9vw,70px)}.signal-strip{grid-template-columns:repeat(2,1fr)}.signal:nth-child(2){border-right:0}.signal:nth-child(-n+2){border-bottom:1px solid #19334e}.finder-main,.fetch-card{grid-column:span 12}.source-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filterbar{grid-template-columns:1fr 1fr}.filterbar .searchbox{grid-column:span 2}.format-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.inspector-grid{grid-template-columns:1fr}.tool-list{grid-template-columns:repeat(2,minmax(0,1fr))}.countries{grid-template-columns:repeat(3,minmax(0,1fr))}}
-    @media(max-width:540px){.shell{padding:0 13px}.brand-word{font-size:16px}.brand-sub{font-size:8px;letter-spacing:1px}.top-actions .btn:not(.menu-toggle){display:none}.hero h1{letter-spacing:-2px}.hero p{font-size:15px}.hero-art{min-height:290px}.earth{width:64%}.orbit-tag{min-width:112px;padding:8px}.orbit-tag strong{font-size:11px}.orbit-tag .label{font-size:8px}.satellite{transform:scale(.75) rotate(-24deg);right:7%;top:13%}.section{padding-top:44px}.section-head{align-items:flex-start;flex-direction:column}.section-side{text-align:left}.signal{padding:13px 10px;gap:9px}.signal .num{font-size:18px}.signal .desc{font-size:8px}.panel-body{padding:14px}.panel-header{padding:15px}.field-row{flex-direction:column;align-items:stretch}.source-grid,.format-grid,.tool-list{grid-template-columns:1fr}.source-card{min-height:unset}.filterbar{grid-template-columns:1fr}.filterbar .searchbox{grid-column:span 1}.countries{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-mini{grid-template-columns:1fr}.hero-foot{gap:12px}}
+    @media(max-width:540px){.shell{padding:0 13px}.brand-word{font-size:16px}.brand-sub{font-size:8px;letter-spacing:1px}.top-actions .btn:not(.menu-toggle):not(.theme-toggle){display:none}.hero h1{letter-spacing:-2px}.hero p{font-size:15px}.hero-art{min-height:290px}.earth{width:64%}.orbit-tag{min-width:112px;padding:8px}.orbit-tag strong{font-size:11px}.orbit-tag .label{font-size:8px}.satellite{transform:scale(.75) rotate(-24deg);right:7%;top:13%}.section{padding-top:44px}.section-head{align-items:flex-start;flex-direction:column}.section-side{text-align:left}.signal{padding:13px 10px;gap:9px}.signal .num{font-size:18px}.signal .desc{font-size:8px}.panel-body{padding:14px}.panel-header{padding:15px}.field-row{flex-direction:column;align-items:stretch}.source-grid,.format-grid,.tool-list{grid-template-columns:1fr}.source-card{min-height:unset}.filterbar{grid-template-columns:1fr}.filterbar .searchbox{grid-column:span 1}.countries{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-mini{grid-template-columns:1fr}.hero-foot{gap:12px}}
     @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
   
     /* Light orbital-lab theme: cool mist surfaces, sage tint, deep ink, teal + cobalt accents. */
-    :root{color-scheme:light;--bg:#eaf1f4;--panel:#f5f9fb;--panel2:#e7f0f4;--line:#ccdbe4;--ink:#183249;--muted:#5d7285;--cyan:#087f9d;--mint:#167c68;--violet:#6e65b8;--amber:#a96519;--danger:#b33c55}
-    body{background-color:#eaf1f4;background-image:radial-gradient(ellipse at 70% -10%,rgba(84,183,207,.28),transparent 42%),radial-gradient(ellipse at 8% 35%,rgba(129,129,198,.11),transparent 32%),linear-gradient(180deg,#edf4f7 0%,#e8f0f3 55%,#eef3ed 100%);color:var(--ink)}
-    body:before{opacity:.15;background-image:radial-gradient(1px 1px at 12% 13%,#7395ab 98%,transparent),radial-gradient(1px 1px at 81% 17%,#4e91ad 98%,transparent),radial-gradient(1px 1px at 69% 45%,#6685a4 98%,transparent),radial-gradient(1px 1px at 32% 75%,#91a7bf 98%,transparent),radial-gradient(1.5px 1.5px at 92% 70%,#6686a0 98%,transparent),radial-gradient(1px 1px at 52% 26%,#3f9cb5 98%,transparent)}
-    a{color:#087f9d}a:hover{color:#075b7d}
-    .topbar{background:rgba(238,245,248,.9);border-bottom-color:#d1dfe7;box-shadow:0 5px 24px rgba(50,83,105,.05)}
-    .brand-mark{border-color:#8bbecb;box-shadow:0 0 20px rgba(63,162,187,.13);color:#087f9d}
-    .brand-word{color:#183249}.brand-sub{color:#698094}
-    .nav a{color:#536d82}.nav a:hover,.nav a.active{background:#dcebf0;color:#075f7b}
-    .btn{background:#e1edf2;color:#203b52;border-color:#b9ccd8;box-shadow:0 2px 4px rgba(31,67,87,.03)}
-    .btn:hover{background:#d6e8ef;border-color:#79adbd}.btn.primary{background:#087f9d;color:white;border-color:#087f9d}.btn.primary:hover{background:#066b86}
-    .btn.ghost{background:rgba(255,255,255,.28)}
-    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline-color:#087f9d}
-    .hero h1 .outline{-webkit-text-stroke:1.5px #087f9d}
-    .hero p{color:#5a7084}.hero-foot{color:#647d91}.eyebrow{color:#167c68}.pulse{background:#1e9b82;box-shadow:0 0 12px rgba(30,155,130,.32)}
-    .orbital-frame{background:radial-gradient(circle at 50% 55%,rgba(76,176,202,.18),rgba(115,145,174,.05) 45%,transparent 70%);border-color:rgba(79,147,174,.17)}
-    .orbital-frame:before,.orbital-frame:after{border-color:rgba(52,146,173,.23)}.orbital-frame:after{border-color:rgba(125,112,190,.24)}
-    .earth{box-shadow:inset -26px -20px 50px #071d36,inset 12px 6px 26px rgba(142,255,210,.44),0 0 48px rgba(62,170,210,.21),0 0 110px rgba(62,145,255,.1)}
-    .orbit-tag{background:rgba(246,251,253,.93);border-color:#c4d8e3;color:#183249;box-shadow:0 12px 35px rgba(47,83,107,.13)}
-    .orbit-tag .label{color:#688196}.orbit-tag strong{color:#23435a}
-    .signal-strip{background:rgba(221,234,240,.66);border-color:#cbdbe4}.signal{border-color:#ccdae3}.signal:nth-child(-n+2){border-color:#ccdae3}.signal .num{color:#087f9d}.signal .desc{color:#5c7488}
-    .section-head .kicker{color:#167c68}.section-side{color:#687f91}.section-head p{color:#5d7285}
-    .panel{background:linear-gradient(140deg,rgba(249,252,253,.98),rgba(236,244,247,.98));border-color:#cddbe4;box-shadow:0 16px 42px rgba(40,76,99,.07)}
-    .panel-header{border-bottom-color:#d7e3e9}.panel-meta{color:#678195}
-    .field label{color:#61798c}.field input,.field select,.field textarea,.searchbox{background:#f4f8fa;color:#183249;border-color:#c5d6e0}
-    .field input::placeholder,.searchbox::placeholder{color:#8297a8}.field input:focus,.field select:focus,.field textarea:focus,.searchbox:focus{border-color:#1686a3;box-shadow:0 0 0 3px rgba(8,127,157,.10)}
-    .hint{color:#657e91}.status{background:#e7f0f4;border-color:#cbdbe4;color:#456279}.status.success{border-color:#8fcbb9;color:#14664f;background:#e5f5ef}.status.error{border-color:#e0acb6;color:#9d3047;background:#fff0f2}
-    .result-item{border-color:#ccdae4;background:#eff5f7}.result-item p{color:#61798d}.tag{border-color:#c0d4df;color:#46677c;background:#e5eff3}.tag.live{color:#176c57;border-color:#9fcebf;background:#e4f5ee}.tag.lock{color:#915b1b;border-color:#e1c19a;background:#fbf0df}
-    .source-card{border-color:#cbdbe4;background:linear-gradient(145deg,#f9fcfd,#eaf2f5);box-shadow:0 10px 22px rgba(44,81,103,.035)}.source-card:hover{border-color:#70aebe}.source-card p{color:#5e7689}.source-links a{color:#087f9d}.agency-mark{border-color:#b7d0dc;color:#087f9d;background:#e4f0f4}
-    .format-card{border-color:#cbdbe4;background:linear-gradient(140deg,#f8fbfc,#eaf2f5);box-shadow:0 8px 19px rgba(36,75,96,.035)}.format-card:hover{border-color:#70aebe}.ext-list{color:#087f9d}.format-card p{color:#5f788c}.format-meta{border-color:#d9e4ea}.format-meta div{color:#627b8e}.format-meta strong{color:#29475e}.format-actions button{color:#087f9d}
-    .dropzone{border-color:#a5c5d4;background:radial-gradient(ellipse at 50% 0%,rgba(133,196,215,.25),transparent 67%),#eff6f8}.drop-symbol{border-color:#a8cbd8;color:#087f9d;background:#e2f0f4}
-    .metric-mini div{border-color:#cedde5;background:#edf4f7}.metric-mini small{color:#667e91}.check-row{border-color:#d1dfe7;color:#4c687e;background:#f3f8fa}.check-row .dot{color:#16816a}.check-row.warn .dot{color:#a96519}.check-row.fail .dot{color:#b33c55}.callout{background:rgba(241,211,169,.22);color:#795222}
-    .tool-card,.country{border-color:#cfdee6;background:#f1f6f8;box-shadow:0 8px 18px rgba(36,75,96,.025)}.tool-card .tool-kind{color:#167c68}.tool-card p{color:#5e778b}.tool-card a{color:#087f9d}.countries .country span{color:#637b8e}
-    .footer{border-top-color:#cfdee6}.footer p{color:#637c90}.footer-mark{color:#087f9d}.empty{color:#60798d;border-color:#c4d6e0;background:rgba(247,251,252,.55)}
-    .nav{background:transparent}
-    @media(max-width:820px){.nav{background:#f6fafb;border-color:#cfdee6;box-shadow:0 25px 55px rgba(34,65,85,.16)}}
+    html[data-theme="light"]{color-scheme:light;--bg:#eaf1f4;--panel:#f5f9fb;--panel2:#e7f0f4;--line:#ccdbe4;--ink:#183249;--muted:#5d7285;--cyan:#087f9d;--mint:#167c68;--violet:#6e65b8;--amber:#a96519;--danger:#b33c55}
+    html[data-theme="light"] body{background-color:#eaf1f4;background-image:radial-gradient(ellipse at 70% -10%,rgba(84,183,207,.28),transparent 42%),radial-gradient(ellipse at 8% 35%,rgba(129,129,198,.11),transparent 32%),linear-gradient(180deg,#edf4f7 0%,#e8f0f3 55%,#eef3ed 100%);color:var(--ink)}
+    html[data-theme="light"] body:before{opacity:.15;background-image:radial-gradient(1px 1px at 12% 13%,#7395ab 98%,transparent),radial-gradient(1px 1px at 81% 17%,#4e91ad 98%,transparent),radial-gradient(1px 1px at 69% 45%,#6685a4 98%,transparent),radial-gradient(1px 1px at 32% 75%,#91a7bf 98%,transparent),radial-gradient(1.5px 1.5px at 92% 70%,#6686a0 98%,transparent),radial-gradient(1px 1px at 52% 26%,#3f9cb5 98%,transparent)}
+    html[data-theme="light"] a{color:#087f9d}html[data-theme="light"] a:hover{color:#075b7d}
+    html[data-theme="light"] .topbar{background:rgba(238,245,248,.9);border-bottom-color:#d1dfe7;box-shadow:0 5px 24px rgba(50,83,105,.05)}
+    html[data-theme="light"] .brand-mark{border-color:#8bbecb;box-shadow:0 0 20px rgba(63,162,187,.13);color:#087f9d}
+    html[data-theme="light"] .brand-word{color:#183249}html[data-theme="light"] .brand-sub{color:#698094}
+    html[data-theme="light"] .nav a{color:#536d82}html[data-theme="light"] .nav a:hover,html[data-theme="light"] .nav a.active{background:#dcebf0;color:#075f7b}
+    html[data-theme="light"] .btn{background:#e1edf2;color:#203b52;border-color:#b9ccd8;box-shadow:0 2px 4px rgba(31,67,87,.03)}
+    html[data-theme="light"] .btn:hover{background:#d6e8ef;border-color:#79adbd}html[data-theme="light"] .btn.primary{background:#087f9d;color:white;border-color:#087f9d}html[data-theme="light"] .btn.primary:hover{background:#066b86}
+    html[data-theme="light"] .btn.ghost{background:rgba(255,255,255,.28)}
+    html[data-theme="light"] button:focus-visible,html[data-theme="light"] a:focus-visible,html[data-theme="light"] input:focus-visible,html[data-theme="light"] select:focus-visible{outline-color:#087f9d}
+    html[data-theme="light"] .hero h1 .outline{-webkit-text-stroke:1.5px #087f9d}
+    html[data-theme="light"] .hero p{color:#5a7084}html[data-theme="light"] .hero-foot{color:#647d91}html[data-theme="light"] .eyebrow{color:#167c68}html[data-theme="light"] .pulse{background:#1e9b82;box-shadow:0 0 12px rgba(30,155,130,.32)}
+    html[data-theme="light"] .orbital-frame{background:radial-gradient(circle at 50% 55%,rgba(76,176,202,.18),rgba(115,145,174,.05) 45%,transparent 70%);border-color:rgba(79,147,174,.17)}
+    html[data-theme="light"] .orbital-frame:before,html[data-theme="light"] .orbital-frame:after{border-color:rgba(52,146,173,.23)}html[data-theme="light"] .orbital-frame:after{border-color:rgba(125,112,190,.24)}
+    html[data-theme="light"] .earth{box-shadow:inset -26px -20px 50px #071d36,inset 12px 6px 26px rgba(142,255,210,.44),0 0 48px rgba(62,170,210,.21),0 0 110px rgba(62,145,255,.1)}
+    html[data-theme="light"] .orbit-tag{background:rgba(246,251,253,.93);border-color:#c4d8e3;color:#183249;box-shadow:0 12px 35px rgba(47,83,107,.13)}
+    html[data-theme="light"] .orbit-tag .label{color:#688196}html[data-theme="light"] .orbit-tag strong{color:#23435a}
+    html[data-theme="light"] .signal-strip{background:rgba(221,234,240,.66);border-color:#cbdbe4}html[data-theme="light"] .signal{border-color:#ccdae3}html[data-theme="light"] .signal:nth-child(-n+2){border-color:#ccdae3}html[data-theme="light"] .signal .num{color:#087f9d}html[data-theme="light"] .signal .desc{color:#5c7488}
+    html[data-theme="light"] .section-head .kicker{color:#167c68}html[data-theme="light"] .section-side{color:#687f91}html[data-theme="light"] .section-head p{color:#5d7285}
+    html[data-theme="light"] .panel{background:linear-gradient(140deg,rgba(249,252,253,.98),rgba(236,244,247,.98));border-color:#cddbe4;box-shadow:0 16px 42px rgba(40,76,99,.07)}
+    html[data-theme="light"] .panel-header{border-bottom-color:#d7e3e9}html[data-theme="light"] .panel-meta{color:#678195}
+    html[data-theme="light"] .field label{color:#61798c}html[data-theme="light"] .field input,html[data-theme="light"] .field select,html[data-theme="light"] .field textarea,html[data-theme="light"] .searchbox{background:#f4f8fa;color:#183249;border-color:#c5d6e0}
+    html[data-theme="light"] .field input::placeholder,html[data-theme="light"] .searchbox::placeholder{color:#8297a8}html[data-theme="light"] .field input:focus,html[data-theme="light"] .field select:focus,html[data-theme="light"] .field textarea:focus,html[data-theme="light"] .searchbox:focus{border-color:#1686a3;box-shadow:0 0 0 3px rgba(8,127,157,.10)}
+    html[data-theme="light"] .hint{color:#657e91}html[data-theme="light"] .status{background:#e7f0f4;border-color:#cbdbe4;color:#456279}html[data-theme="light"] .status.success{border-color:#8fcbb9;color:#14664f;background:#e5f5ef}html[data-theme="light"] .status.error{border-color:#e0acb6;color:#9d3047;background:#fff0f2}
+    html[data-theme="light"] .result-item{border-color:#ccdae4;background:#eff5f7}html[data-theme="light"] .result-item p{color:#61798d}html[data-theme="light"] .tag{border-color:#c0d4df;color:#46677c;background:#e5eff3}html[data-theme="light"] .tag.live{color:#176c57;border-color:#9fcebf;background:#e4f5ee}html[data-theme="light"] .tag.lock{color:#915b1b;border-color:#e1c19a;background:#fbf0df}
+    html[data-theme="light"] .source-card{border-color:#cbdbe4;background:linear-gradient(145deg,#f9fcfd,#eaf2f5);box-shadow:0 10px 22px rgba(44,81,103,.035)}html[data-theme="light"] .source-card:hover{border-color:#70aebe}html[data-theme="light"] .source-card p{color:#5e7689}html[data-theme="light"] .source-links a{color:#087f9d}html[data-theme="light"] .agency-mark{border-color:#b7d0dc;color:#087f9d;background:#e4f0f4}
+    html[data-theme="light"] .format-card{border-color:#cbdbe4;background:linear-gradient(140deg,#f8fbfc,#eaf2f5);box-shadow:0 8px 19px rgba(36,75,96,.035)}html[data-theme="light"] .format-card:hover{border-color:#70aebe}html[data-theme="light"] .ext-list{color:#087f9d}html[data-theme="light"] .format-card p{color:#5f788c}html[data-theme="light"] .format-meta{border-color:#d9e4ea}html[data-theme="light"] .format-meta div{color:#627b8e}html[data-theme="light"] .format-meta strong{color:#29475e}html[data-theme="light"] .format-actions button{color:#087f9d}
+    html[data-theme="light"] .dropzone{border-color:#a5c5d4;background:radial-gradient(ellipse at 50% 0%,rgba(133,196,215,.25),transparent 67%),#eff6f8}html[data-theme="light"] .drop-symbol{border-color:#a8cbd8;color:#087f9d;background:#e2f0f4}
+    html[data-theme="light"] .metric-mini div{border-color:#cedde5;background:#edf4f7}html[data-theme="light"] .metric-mini small{color:#667e91}html[data-theme="light"] .check-row{border-color:#d1dfe7;color:#4c687e;background:#f3f8fa}html[data-theme="light"] .check-row .dot{color:#16816a}html[data-theme="light"] .check-row.warn .dot{color:#a96519}html[data-theme="light"] .check-row.fail .dot{color:#b33c55}html[data-theme="light"] .callout{background:rgba(241,211,169,.22);color:#795222}
+    html[data-theme="light"] .tool-card,html[data-theme="light"] .country{border-color:#cfdee6;background:#f1f6f8;box-shadow:0 8px 18px rgba(36,75,96,.025)}html[data-theme="light"] .tool-card .tool-kind{color:#167c68}html[data-theme="light"] .tool-card p{color:#5e778b}html[data-theme="light"] .tool-card a{color:#087f9d}html[data-theme="light"] .countries .country span{color:#637b8e}
+    html[data-theme="light"] .footer{border-top-color:#cfdee6}html[data-theme="light"] .footer p{color:#637c90}html[data-theme="light"] .footer-mark{color:#087f9d}html[data-theme="light"] .empty{color:#60798d;border-color:#c4d6e0;background:rgba(247,251,252,.55)}
+    html[data-theme="light"] .nav{background:transparent}
+    @media(max-width:820px){html[data-theme="light"] .nav{background:#f6fafb;border-color:#cfdee6;box-shadow:0 25px 55px rgba(34,65,85,.16)}}
     /* Universal viewer / converter workspace */
     .viewer-layout{display:grid;grid-template-columns:minmax(255px,.72fr) minmax(0,1.7fr);gap:16px}
     .viewer-side{padding:19px;border-right:1px solid #d8e4e9;background:linear-gradient(180deg,#edf5f7,#f5f8f4);border-radius:17px 0 0 17px}
@@ -97,8 +101,95 @@
     .remote-fits-box .hint{margin:0;line-height:1.5}
     .remote-fits-box .btn{width:100%}
 
-  </style>
+    /* ---------- Dark theme: viewer workspace (the base dark theme above covers the rest) ---------- */
+    html[data-theme="dark"] .viewer-side{background:linear-gradient(180deg,#0c1c2f,#091726);border-color:#1c3651}
+    html[data-theme="dark"] .viewer-dropzone{border-color:#35607e;background:radial-gradient(ellipse at 50% 0%,#15355088,transparent 67%),#081727}
+    html[data-theme="dark"] .viewer-dropzone:hover,html[data-theme="dark"] .viewer-dropzone.drag-over{border-color:var(--cyan);background:#0d2438;box-shadow:0 0 0 4px rgba(130,234,255,.08)}
+    html[data-theme="dark"] .viewer-drop-icon,html[data-theme="dark"] .viewer-empty>span{background:#102d44;color:var(--cyan)}
+    html[data-theme="dark"] .viewer-dropzone h3,html[data-theme="dark"] .viewer-main-top h3,html[data-theme="dark"] .viewer-stage-head h3,html[data-theme="dark"] .viewer-empty h3,html[data-theme="dark"] .viewer-file-name{color:var(--ink)}
+    html[data-theme="dark"] .viewer-dropzone p,html[data-theme="dark"] .viewer-main-top p,html[data-theme="dark"] .viewer-stage-head p,html[data-theme="dark"] .viewer-empty p,html[data-theme="dark"] .viewer-file-meta,html[data-theme="dark"] .viewer-caption,html[data-theme="dark"] .viewer-converter label,html[data-theme="dark"] .viewer-page-controls span{color:var(--muted)}
+    html[data-theme="dark"] .viewer-detected{background:#0d2b28;border-color:#226653;color:var(--mint)}
+    html[data-theme="dark"] .viewer-converter select,html[data-theme="dark"] #viewerSheet,html[data-theme="dark"] .remote-fits-box input{background:#061220;border-color:#25445f;color:var(--ink)}
+    html[data-theme="dark"] .viewer-stage{background:rgba(6,16,29,.7);border-color:#1c3651}
+    html[data-theme="dark"] .viewer-metric{background:#0a1a2c;border-color:#1e3b55}html[data-theme="dark"] .viewer-metric small{color:#7895b1}html[data-theme="dark"] .viewer-metric strong{color:var(--ink)}
+    html[data-theme="dark"] .viewer-image-frame{background:linear-gradient(135deg,#0a1a2c,#0c1f2a);border-color:#1c3651}
+    html[data-theme="dark"] .viewer-pre-wrap{background:#06111e;border-color:#1c3651}html[data-theme="dark"] .viewer-pre{color:#cfe6f7}
+    html[data-theme="dark"] .viewer-table-wrap{background:#081626;border-color:#1c3651}
+    html[data-theme="dark"] .viewer-data-table th{background:#0f2238;color:#cde4f6;border-color:#21405b}
+    html[data-theme="dark"] .viewer-data-table td{color:#b5cde0;border-color:#16304a}html[data-theme="dark"] .viewer-data-table tr:nth-child(even) td{background:#0a1b2e}
+    html[data-theme="dark"] .viewer-notice{background:#0d2b28;color:#a9f1d8;border-left-color:var(--mint)}html[data-theme="dark"] .viewer-notice.warn{background:#2a1f12;color:#ffd7a8;border-left-color:var(--amber)}
+    html[data-theme="dark"] .viewer-archive-item{background:#0a1a2c;border-color:#1e3b55}html[data-theme="dark"] .viewer-archive-item span{color:var(--ink)}
+    html[data-theme="dark"] .remote-fits-box{background:linear-gradient(135deg,#0b1d30,#0a1925);border-color:#21405b}html[data-theme="dark"] .remote-fits-box label{color:#8fc4d6}
+    html[data-theme="dark"] .viewer-pdf-canvas{border-color:#21405b}
+    html[data-theme="dark"] .panel-sub{color:#8fb0c8}
+    html[data-theme="dark"] .tool-card code,html[data-theme="dark"] .cmd{background:#06111e;border-color:#21405b;color:#cfe6f7}
+
+    /* ---------- Shared components added in v0.2 ---------- */
+    .theme-toggle{width:40px;padding:0;font-size:16px;line-height:1}
+    .panel-sub{font:600 10px var(--mono);letter-spacing:1px;text-transform:uppercase;color:#4e6a7f;margin:4px 0 2px}
+    .metric-mini .clue{font-size:12px}
+    .tag.fail{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,transparent)}
+    .empty-sub{display:block;margin-top:6px;font-size:12px;opacity:.85}.empty b{color:var(--ink)}
+    .dropzone{cursor:pointer;transition:border-color .2s,box-shadow .2s}.dropzone:hover,.dropzone.drag-over,.dropzone:focus-visible{border-color:var(--cyan);box-shadow:0 0 0 4px color-mix(in srgb,var(--cyan) 12%,transparent);outline:none}
+    .chip-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;align-items:center}.chip-row .chip-label{font:10px var(--mono);letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-right:3px}
+    .chip{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:6px 11px;font:500 11px var(--mono);transition:border-color .15s,background .15s,color .15s}
+    .chip span{opacity:.6;margin-left:3px}.chip:hover{border-color:var(--cyan);color:var(--cyan)}.chip.on{background:var(--cyan);border-color:var(--cyan);color:#fff}
+    html[data-theme="dark"] .chip.on{color:#05111e}
+    .source-filters{margin:-6px 0 16px}
+    .link-btn{border:0;background:transparent;color:var(--cyan);font:inherit;padding:0;margin-left:auto}.link-btn:hover{text-decoration:underline}
+    .source-card .download-note{margin:0 0 12px;flex:0}
+    .tool-card{display:flex;flex-direction:column}.tool-card .source-links{margin-top:auto;padding-top:8px}.tool-license{font-size:11px!important}
+    .cmd{display:flex;align-items:center;gap:8px;border:1px solid #c9dae3;background:#eaf2f5;border-radius:9px;padding:6px 6px 6px 10px;margin:0 0 11px;min-width:0}
+    .cmd code{font:11px var(--mono);overflow-x:auto;white-space:nowrap;flex:1;min-width:0}
+    .copy-btn{border:1px solid var(--line);background:var(--panel);color:var(--cyan);border-radius:7px;padding:4px 9px;font:600 10px var(--mono);flex:none}.copy-btn:hover{border-color:var(--cyan)}.copy-btn.done{color:var(--mint);border-color:var(--mint)}
+    .hash-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+    .hash-box small{font:10px var(--mono);letter-spacing:1px;color:var(--muted)}.hash-box code{font:11px var(--mono);overflow-wrap:anywhere;flex:1;min-width:180px}
+    html[data-theme="dark"] .hash-box{background:#071626}
+    .result-skeleton{height:74px;border-radius:12px;margin-top:10px;background:linear-gradient(90deg,color-mix(in srgb,var(--line) 55%,transparent) 0%,color-mix(in srgb,var(--line) 95%,transparent) 50%,color-mix(in srgb,var(--line) 55%,transparent) 100%);background-size:200% 100%;animation:shimmer 1.2s infinite linear}.result-skeleton.short{height:42px;width:70%}
+    @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+    .kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;font:600 10px var(--mono);color:var(--muted)}
+    .filter-tools{display:flex;align-items:center;gap:10px;justify-content:flex-end;white-space:nowrap}
+    .btn.tiny{padding:6px 9px;font-size:10px}
+    .toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:100;background:#183249;color:#fff;font:500 12px var(--mono);padding:11px 16px;border-radius:11px;box-shadow:0 14px 40px rgba(10,30,45,.28);transition:opacity .2s,transform .2s;max-width:min(92vw,520px);text-align:center}
+    .toast.show{opacity:1;transform:translate(-50%,0)}.toast.warn{background:#7a4b12}
+    html[data-theme="dark"] .toast{background:#e8f6ff;color:#06111e}
+    .back-to-top{position:fixed;right:22px;bottom:22px;z-index:60;width:44px;height:44px;border-radius:50%;padding:0;opacity:0;pointer-events:none;transform:translateY(10px);transition:opacity .2s,transform .2s;box-shadow:0 10px 30px rgba(10,30,45,.18)}
+    .back-to-top.show{opacity:1;pointer-events:auto;transform:none}
+    .drop-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .15s}
+    .drop-overlay.show{opacity:1}
+    .drop-overlay div{border:2px dashed var(--cyan);border-radius:22px;padding:46px 56px;text-align:center;background:var(--panel);box-shadow:0 30px 80px rgba(10,30,45,.2)}
+    .drop-overlay strong{display:block;font:800 26px var(--display);color:var(--ink);margin-bottom:6px}.drop-overlay span{font:12px var(--mono);color:var(--muted)}
+    .viewer-format-context{margin:14px 0 4px;border:1px solid var(--line);border-radius:12px;padding:0 13px;background:var(--panel2)}
+    .viewer-format-context summary{cursor:pointer;padding:11px 0;font:600 12px var(--display);color:var(--ink)}
+    .viewer-format-context p{font-size:12px;color:var(--muted);margin:0 0 10px}.viewer-format-context small{display:block;font-size:11px;color:var(--muted);opacity:.85;padding-bottom:12px}
+    .viewer-context-links{display:flex;gap:14px;flex-wrap:wrap;font:11px var(--mono);margin-bottom:10px}
+    html[data-theme="dark"] .viewer-format-context{background:#0a1a2c}
+    .viewer-3d-wrap{border:1px solid var(--line);border-radius:13px;overflow:hidden;margin:12px 0;background:#f0f7f8;touch-action:none}
+    .viewer-3d-canvas{display:block;width:100%;height:auto;cursor:grab}.viewer-3d-canvas:active{cursor:grabbing}
+    .viewer-geojson-map{display:block;width:100%;height:auto;max-height:62vh}
+    .viewer-query-box{display:grid;gap:9px;margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:13px;background:var(--panel2)}
+    .viewer-query-box label{font:10px var(--mono);letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
+    .viewer-query-box .btn{justify-self:start}
+    .viewer-sql-input{width:100%;min-height:92px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:11px;background:var(--panel);color:var(--ink);font:12px/1.5 var(--mono)}
+    .viewer-sql-input:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 0 3px color-mix(in srgb,var(--cyan) 14%,transparent)}
+    .viewer-query-status{font:11px var(--mono);color:var(--muted)}.viewer-query-status.success{color:var(--mint)}.viewer-query-status.error{color:var(--danger)}
+    html[data-theme="dark"] .viewer-query-box{background:#0a1a2c}html[data-theme="dark"] .viewer-sql-input{background:#061220}
+    .search-head{display:flex;align-items:center;gap:8px}
+    @media(max-width:820px){.filter-tools{justify-content:space-between;grid-column:span 2}}
+    @media(max-width:540px){.filter-tools{grid-column:span 1}.back-to-top{right:14px;bottom:14px}.drop-overlay div{padding:30px 24px}}
+  
+    .viewer-science-preview{margin:14px 0;display:grid;gap:8px}.viewer-science-preview canvas{max-width:100%;height:auto;image-rendering:pixelated;border-radius:10px;background:repeating-conic-gradient(#0000 0 25%,#8881 0 50%) 0 0/16px 16px}.viewer-science-preview figcaption{font:11px var(--mono);color:#647c8f;letter-spacing:.4px}
+    html[data-theme="dark"] .viewer-science-preview figcaption{color:var(--muted)}
+    #viewerVariable{font-weight:600}
+</style>
   <script src="./app.js" defer></script>
+  <script src="./convert.js" defer></script>
+  <script src="./readers/cdf.js" defer></script>
+  <script src="./readers/grib.js" defer></script>
+  <script src="./readers/hdf4.js" defer></script>
+  <script src="./readers/fz.js" defer></script>
+  <script src="./readers/jp2.js" defer></script>
+  <script src="./readers/pds4.js" defer></script>
   <script src="./viewer.js" defer></script>
 </head>
 <body>
@@ -111,18 +202,18 @@
       <nav class="nav" id="mainNav" aria-label="Main navigation">
         <a href="#finder">Mission finder</a><a href="#formats">Format atlas</a><a href="#viewer">Viewer & convert</a><a href="#inspector">File inspector</a><a href="#agencies">Agency network</a><a href="#tools">Tool locker</a>
       </nav>
-      <div class="top-actions"><a class="btn ghost" href="https://github.com/theraghavraman/space" target="_blank" rel="noopener">SOURCE ↗</a><button class="btn primary" data-scroll="#finder">Open data finder <span aria-hidden="true">↗</span></button><button class="btn menu-toggle" id="menuToggle" aria-label="Open menu">☰</button></div>
+      <div class="top-actions"><a class="btn ghost" href="https://github.com/theraghavraman/space" target="_blank" rel="noopener">SOURCE ↗</a><button class="btn primary" data-scroll="#viewer">Open a file <span aria-hidden="true">↥</span></button><button class="btn theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" aria-pressed="false">☾</button><button class="btn menu-toggle" id="menuToggle" type="button" aria-label="Open menu" aria-controls="mainNav" aria-expanded="false">☰</button></div>
     </div>
   </header>
 
   <main id="home">
     <section class="shell hero">
       <div class="hero-copy">
-        <div class="eyebrow"><span class="pulse"></span> GLOBAL SPACE DATA NETWORK <span style="color:#527692">/</span> ONLINE</div>
+        <div class="eyebrow"><span class="pulse"></span> OPEN SPACE-DATA TOOLKIT <span style="opacity:.55">/</span> RUNS IN YOUR BROWSER</div>
         <h1>The universe has<br>a <span class="outline">file format.</span></h1>
-        <p>Discover mission archives, fetch public datasets, inspect file signatures and find the right validation tools — from astronomy and planetary science to satellite imagery, telemetry and spacecraft engineering.</p>
-        <div class="hero-actions"><a class="btn primary" href="#finder">⌕ &nbsp; Find mission data</a><a class="btn" href="#formats">Explore the format atlas ↘</a></div>
-        <div class="hero-foot"><span><span class="pulse"></span> LOCAL FILES STAY LOCAL</span><span>◈ OFFICIAL SOURCE LINKS</span><span>⌁ API-AWARE DISCOVERY</span></div>
+        <p>Search live NASA, Copernicus and EUMETSAT catalogues, open the odd formats missions ship (FITS, NetCDF, HDF5, Zarr, Parquet, point clouds, CAD) and find the official tool to validate them. Your files never leave this tab.</p>
+        <div class="hero-actions"><a class="btn primary" href="#finder">⌕ &nbsp; Find mission data</a><a class="btn" href="#viewer">↥ &nbsp; Open a file</a><a class="btn ghost" href="#formats">Format atlas ↘</a></div>
+        <div class="hero-foot"><span><span class="pulse"></span> LOCAL FILES STAY LOCAL</span><span>◈ OFFICIAL SOURCE LINKS</span><span>⌁ TIP: DROP A FILE ANYWHERE</span></div>
       </div>
       <div class="hero-art" aria-label="Stylized Earth with a satellite in orbit">
         <div class="orbital-frame"></div><div class="art-ring"></div><div class="art-ring two"></div>
@@ -135,9 +226,9 @@
     </section>
 
     <div class="shell"><div class="signal-strip" aria-label="Platform scope">
-      <div class="signal"><div class="num" id="formatCount">59 / 143</div><div class="desc">FORMAT ENTRIES / UNIQUE FORMAT LABELS<br>EXTENSIONS · PROTOCOLS · STANDARDS</div></div>
-      <div class="signal"><div class="num">15+</div><div class="desc">AGENCIES & NATIONAL<br>DATA ECOSYSTEMS</div></div>
-      <div class="signal"><div class="num">04</div><div class="desc">VALIDATION LAYERS<br>FROM SIGNATURE TO SCIENCE</div></div>
+      <div class="signal"><div class="num" id="formatCount">—</div><div class="desc">FORMAT ENTRIES / FILE LABELS<br>EXTENSIONS · PROTOCOLS · STANDARDS</div></div>
+      <div class="signal"><div class="num" id="agencyCount">—</div><div class="desc">COUNTRIES & REGIONS<br>WITH LINKED ARCHIVES</div></div>
+      <div class="signal"><div class="num">03</div><div class="desc">LIVE CATALOGUE APIS<br>NASA · COPERNICUS · EUMETSAT</div></div>
       <div class="signal"><div class="num" style="color:var(--mint)">0</div><div class="desc">UPLOADS REQUIRED FOR<br>LOCAL FILE INSPECTION</div></div>
     </div></div>
 
@@ -145,21 +236,22 @@
       <div class="section-head"><div><div class="kicker">01 / Discovery & retrieval</div><h2>Mission data finder</h2><p>Search selected public catalogues directly or jump to the agency's native download portal. Some collections require accounts, API tokens or a separate download order.</p></div><div class="section-side">CATALOGUE → PRODUCT → FILE</div></div>
       <div class="tool-grid">
         <section class="panel finder-main">
-          <div class="panel-header"><div><div class="panel-title">Cross-agency search console</div><div class="panel-meta">Search live catalogue metadata when an official API is available</div></div><span class="tag live">API READY</span></div>
+          <div class="panel-header"><div><div class="panel-title">Cross-agency search console</div><div class="panel-meta">Live catalogue search where an official public API exists</div></div><span class="tag live" id="searchModeTag">LIVE API</span></div>
           <div class="panel-body">
             <div class="field-row">
-              <div class="field"><label for="sourceSelect">Data source</label><select id="sourceSelect"><option value="nasa">NASA Earthdata / CMR</option><option value="copernicus">ESA / Copernicus STAC</option><option value="eumetsat">EUMETSAT Data Store</option><option value="jaxa">JAXA DARTS (portal)</option><option value="isro">ISRO Bhoonidhi (account)</option><option value="china-nssdc">China NSSDC (portal)</option><option value="roscosmos">Roscosmos (mission access may vary)</option><option value="canada-eodms">Canada EODMS</option><option value="noaa-class">NOAA CLASS</option></select></div>
-              <div class="field"><label for="queryInput">Mission / instrument / topic</label><input id="queryInput" placeholder="e.g. Chandrayaan, Sentinel-2, aurora, ocean colour" value="Earth observation"></div>
+              <div class="field"><label for="sourceSelect">Data source</label><select id="sourceSelect"><option value="nasa">NASA Earthdata / CMR</option></select></div>
+              <div class="field"><label for="queryInput">Mission / instrument / topic</label><input id="queryInput" type="search" placeholder="e.g. Sentinel-2, MODIS, sea surface temperature" value="Earth observation" autocomplete="off"></div>
             </div>
+            <div class="chip-row" id="exampleQueries"><span class="chip-label">Try</span><button type="button" class="chip" data-query="sea surface temperature">sea surface temperature</button><button type="button" class="chip" data-query="MODIS">MODIS</button><button type="button" class="chip" data-query="Sentinel-2">Sentinel-2</button><button type="button" class="chip" data-query="ozone">ozone</button><button type="button" class="chip" data-query="aerosol">aerosol</button></div>
             <div class="field-row" style="margin-top:13px">
               <div class="field"><label for="dateStart">Start date (optional)</label><input type="date" id="dateStart"></div>
               <div class="field"><label for="dateEnd">End date (optional)</label><input type="date" id="dateEnd"></div>
               <div class="field"><label for="resultLimit">Results</label><select id="resultLimit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option></select></div>
             </div>
             <div class="controls"><button class="btn primary" id="runSearch">Run catalogue search ↗</button><button class="btn ghost" id="openPortal">Open native portal ↗</button><span class="tag">NO API KEYS STORED</span></div>
-            <div class="hint">Live browser searches use NASA CMR, Copernicus STAC and EUMETSAT’s public collection browse API. Providers requiring authentication open their official data portal instead.</div>
+            <div class="hint">Live searches use NASA CMR, Copernicus STAC and EUMETSAT’s public browse API. Archives that need an account open their official portal instead.</div>
             <div id="searchStatus" class="status hidden" role="status" aria-live="polite"></div>
-            <div id="searchResults" class="result-list"><div class="empty">Choose a source, describe the dataset and run a search. Your query is sent only to the selected provider's documented public API, if available.</div></div>
+            <div id="searchResults" class="result-list"><div class="empty">Pick a source, describe the data and press <b>Enter</b>. Your query goes only to the provider you chose.</div></div>
           </div>
         </section>
         <section class="panel fetch-card" id="fetcher">
@@ -177,21 +269,21 @@
 
     <section class="shell section" id="formats">
       <div class="section-head"><div><div class="kicker">02 / Standards registry</div><h2>Format atlas</h2><p>Explore file extensions, packages and protocols across science, Earth observation, planetary missions, communications and engineering. A suffix is a clue — not proof of compliance.</p></div><div class="section-side"><span id="formatResultCount">Loading registry…</span></div></div>
-      <div class="filterbar"><input class="searchbox" id="formatSearch" placeholder="Search extension, format, use case or agency…"><select class="searchbox" id="formatCategory"><option value="">All disciplines</option></select><select class="searchbox" id="formatAgency"><option value="">All agencies / ecosystems</option></select><span class="count-pill" id="formatCountLabel">— formats</span></div>
+      <div class="filterbar"><input class="searchbox" id="formatSearch" type="search" placeholder="Search extension, format, use case or agency…" aria-label="Search formats" autocomplete="off"><select class="searchbox" id="formatCategory" aria-label="Filter by discipline"><option value="">All disciplines</option></select><select class="searchbox" id="formatAgency" aria-label="Filter by agency"><option value="">All agencies / ecosystems</option></select><div class="filter-tools"><span class="count-pill" id="formatCountLabel">— formats</span><button type="button" class="btn tiny ghost hidden" id="clearFormatFilters">Clear</button><span class="kbd" title="Press / to search formats">/</span></div></div>
       <div id="formatGrid" class="format-grid"><div class="empty">Loading the format registry…</div></div>
-      <div class="controls" style="justify-content:center;margin-top:20px"><button class="btn" id="loadMoreFormats">Load more formats ↓</button></div>
+      <div class="controls" style="justify-content:center;margin-top:20px"><button class="btn" id="loadMoreFormats" type="button">Show more formats ↓</button></div>
     </section>
 
   
   <section class="shell section" id="viewer">
     <div class="section-head">
-      <div><div class="kicker">03 / Universal file lab</div><h2>File viewer & converter</h2><p>Open a local file and SPACE will choose a format-aware viewer, show useful metadata, and offer the conversions that are supported for that input. Your file stays in this browser tab.</p></div>
+      <div><div class="kicker">03 / Universal file lab</div><h2>File viewer & converter</h2><p>Open a space data file (FITS, NetCDF, HDF5, CDF, GRIB, HDF4, PDS4, JPEG 2000, GeoTIFF, Parquet, Zarr, MATLAB and more) and turn it into files any tool can open: CSV, Excel, JSON or PNG. Your file stays in this browser tab.</p></div>
       <div class="section-side">LOCAL-FIRST · VIEW · TRANSFORM · EXPORT</div>
     </div>
     <div class="panel viewer-layout">
       <aside class="viewer-side">
         <label class="viewer-dropzone" id="viewerDrop" for="viewerFile">
-          <input class="viewer-file-input" id="viewerFile" type="file" aria-label="Choose a file to view or convert">
+          <input class="viewer-file-input" id="viewerFile" type="file" multiple aria-label="Choose a file to view or convert (for PDS4, choose the label and its data files together)">
           <span class="viewer-drop-icon">↥</span><h3>Drop any file here</h3><p>Or click to browse. Supports common office, data, media, raster and space-science files.</p>
         </label>
         <div class="viewer-actions"><input class="viewer-file-input" id="viewerFolder" type="file" webkitdirectory directory multiple aria-label="Choose a Zarr store folder"><button class="btn small" id="viewerOpenFolder" type="button">Open Zarr folder</button></div>
@@ -207,7 +299,9 @@
         <div class="viewer-detected" id="viewerDetected">Ready for a file</div>
         <p class="hint" id="viewerExtensionHint">Choose a file to detect its format and available actions.</p>
         <div class="viewer-converter">
-          <label for="viewerTarget">Convert / export as</label>
+          <label for="viewerVariable" id="viewerVariableLabel" class="hidden">Data to convert</label>
+          <select id="viewerVariable" class="hidden"></select>
+          <label for="viewerTarget">Convert to</label>
           <select id="viewerTarget"><option value="">Choose a conversion…</option></select>
           <select id="viewerSheet" class="hidden" aria-label="Select workbook sheet"></select>
         </div>
@@ -216,8 +310,9 @@
           <button class="btn" id="viewerOriginal" type="button" disabled>Download original</button>
         </div>
         <div class="viewer-actions">
-          <button class="btn small" id="viewerCopy" type="button" disabled>Copy text preview</button>
-          <button class="btn small" id="viewerReset" type="button">Clear</button>
+          <button class="btn small" id="viewerCopy" type="button" disabled>Copy preview</button>
+          <button class="btn small" id="viewerInspect" type="button" disabled>Check signature</button>
+          <button class="btn small ghost" id="viewerReset" type="button">Clear</button>
         </div>
         <div class="viewer-status-wrap"><div class="status" id="viewerStatus" role="status" aria-live="polite">Ready. Select or drop a local file.</div></div>
         <div class="callout">Conversion quality matters: image exports and PDF-page exports are raster previews; table exports preserve data values but may not preserve workbook styling, formulas, macros or metadata. Specialist scientific binary conversions are not guessed.</div>
@@ -235,7 +330,7 @@
       <div class="section-head"><div><div class="kicker">04 / Local diagnostics</div><h2>File signature inspector</h2><p>Check a local file without uploading it: inspect its header, identify common signatures, parse selected text formats and compute a SHA-256 checksum.</p></div><div class="section-side">LOCAL BROWSER PROCESSING</div></div>
       <div class="inspector-grid">
         <div class="panel"><div class="panel-header"><div><div class="panel-title">Drop a file for inspection</div><div class="panel-meta">No server upload · metadata and header checks</div></div><span class="tag live">PRIVATE BY DESIGN</span></div><div class="panel-body">
-          <label for="localFile" class="dropzone" id="fileDrop"><span><span class="drop-symbol">⌁</span><h3>Select a local data file</h3><p>FITS, NetCDF, CDF, HDF5, GeoTIFF, PDS labels, SPICE, CCSDS dumps, archives, CAD and more.</p><span class="btn primary">Choose local file</span></span></label><input id="localFile" type="file" hidden>
+          <label for="localFile" class="dropzone" id="fileDrop" tabindex="0" role="button" aria-label="Choose a local file to inspect"><span><span class="drop-symbol">⌁</span><h3>Select a local data file</h3><p>FITS, NetCDF, CDF, HDF5, GeoTIFF, PDS labels, SPICE, CCSDS dumps, archives, CAD and more.</p><span class="btn primary">Choose local file</span></span></label><input id="localFile" type="file" hidden>
           <div class="hint">The inspector reads only the file bytes needed for the checks shown. Files remain in your browser session; nothing is sent to SPACE.</div>
         </div></div>
         <div class="panel"><div class="panel-header"><div><div class="panel-title">Inspection report</div><div class="panel-meta" id="inspectionFilename">Awaiting file selection</div></div><span class="tag" id="inspectionBadge">READY</span></div><div class="panel-body file-result" id="inspectionResult"><div class="empty">Your file's detected type, header clues, size, checksum and applicable official validators will appear here.</div></div></div>
@@ -243,7 +338,8 @@
     </section>
 
     <section class="shell section" id="agencies">
-      <div class="section-head"><div><div class="kicker">05 / International archive network</div><h2>Open a mission archive</h2><p>Country and organisation portals collected from official documentation. Public availability differs by mission; some archives require registration, API credentials, licensing checks or a data order.</p></div><div class="section-side">OFFICIAL SOURCES FIRST</div></div>
+      <div class="section-head"><div><div class="kicker">05 / International archive network</div><h2>Open a mission archive</h2><p>Country and organisation portals collected from official documentation. Public availability differs by mission; some archives require registration, API credentials, licensing checks or a data order.</p></div><div class="section-side"><span id="sourceCount">—</span><br>OFFICIAL SOURCES FIRST</div></div>
+      <div class="chip-row source-filters" id="sourceFilters" aria-label="Filter archives by country or region"></div>
       <div id="sourceGrid" class="source-grid"></div>
     </section>
 
@@ -265,6 +361,8 @@
     </section>
   </main>
 
-  <footer class="footer"><div class="shell footer-grid"><div><div class="footer-mark">SPACE / MISSION DATA OBSERVATORY</div><p>An independent navigation and inspection interface. It is not affiliated with or endorsed by NASA, ESA, ISRO, JAXA, CNSA, Roscosmos, CSA, NOAA or other listed organisations. Availability, API behavior, data licensing and supported formats must be verified at the source.</p><p>Local file inspection is performed inside the browser. Catalogue calls go only to the provider explicitly selected by the user; direct downloads remain subject to source CORS, authentication and licensing.</p></div><div class="footer-mark">BUILT FOR EARTH & BEYOND<br><span style="color:#607e99">v0.1 / STATIC CLIENT</span><br><a href="https://github.com/theraghavraman/space">GitHub repository ↗</a></div></div></footer>
+  <footer class="footer"><div class="shell footer-grid"><div><div class="footer-mark">SPACE / MISSION DATA OBSERVATORY</div><p>An independent navigation and inspection interface. It is not affiliated with or endorsed by NASA, ESA, ISRO, JAXA, CNSA, Roscosmos, CSA, NOAA or other listed organisations. Availability, API behavior, data licensing and supported formats must be verified at the source.</p><p>Local file inspection is performed inside the browser. Catalogue calls go only to the provider explicitly selected by the user; direct downloads remain subject to source CORS, authentication and licensing.</p></div><div class="footer-mark">BUILT FOR EARTH & BEYOND<br><span style="opacity:.7">v0.4 / STATIC CLIENT</span><br><a href="https://github.com/theraghavraman/space">GitHub repository ↗</a></div></div></footer>
+  <button class="btn back-to-top" id="backToTop" type="button" aria-label="Back to top">↑</button>
+  <div class="drop-overlay" id="dropOverlay" aria-hidden="true"><div><strong>Drop to open</strong><span>The file opens in the viewer. It stays in this tab.</span></div></div>
 </body>
 </html>

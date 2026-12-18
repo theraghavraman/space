@@ -77,6 +77,8 @@
     parquet: "https://cdn.jsdelivr.net/npm/hyparquet@1.31.3/src/index.min.js",
     zarr: "https://cdn.jsdelivr.net/npm/zarrita@0.7.5/+esm",
     arrow: "https://cdn.jsdelivr.net/npm/apache-arrow@21.2.0/+esm",
+    zstd: "https://cdn.jsdelivr.net/npm/fzstd@0.1.1/+esm",
+    parquetCodecs: "https://cdn.jsdelivr.net/npm/hyparquet-compressors@1.1.5/+esm",
     loadersCore: "https://esm.sh/@loaders.gl/core@4.5.4?bundle",
     loadersLas: "https://esm.sh/@loaders.gl/las@4.5.4?bundle",
     three: "https://esm.sh/three@0.180.0",
@@ -103,6 +105,7 @@
     return modulePromises[url];
   }
   const LIB_SRI = {
+    "https://cdn.jsdelivr.net/npm/@cornerstonejs/codec-openjpeg@1.3.6/dist/openjpegwasm_decode.js":"sha384-2d0uFnefmrsUyM92krljsCy3fnu5wefwCwX0au75MDClK9PQa3FuUWhmvDNPrg68",
     [LIB.papa]:"sha384-Jd2/X5FXVKahwaY2nivvw4LfSTg9idSj8yNXWtT4qef0fHSYr6M7M8bJAfbFYoMc",
     [LIB.sheet]:"sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT",
     [LIB.pdf]:"sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e",
@@ -124,6 +127,7 @@
     currentPreview = {};
     activeArchive = null;
     activeDecompressedBytes = null;
+    activeScience = null;
   }
   function newObjectUrl(blob) {
     if (activeUrl) URL.revokeObjectURL(activeUrl);
@@ -162,7 +166,7 @@
     currentPreview.text = text;
     return pre;
   }
-  function addTable(rows, headers, note) {
+  function addTable(rows, headers, note, host) {
     const wrap = document.createElement("div"); wrap.className = "viewer-table-wrap";
     if (note) { const p = document.createElement("p"); p.className = "viewer-caption"; p.textContent = note; wrap.append(p); }
     if (!headers || !headers.length) headers = rows.length ? rows[0].map((_,i) => "Column " + (i+1)) : [];
@@ -177,12 +181,13 @@
       values.slice(0,40).forEach((value) => { const td = document.createElement("td"); td.textContent = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : safeText(value); tr.append(td); });
       tbody.append(tr);
     });
-    table.append(tbody); wrap.append(table); stage().append(wrap);
+    table.append(tbody); wrap.append(table); (host || stage()).append(wrap);
     currentPreview.rows = rows;
     currentPreview.headers = headers;
   }
   function addNotice(message, tone) {
     const p = document.createElement("div"); p.className = "viewer-notice" + (tone ? " " + tone : ""); p.textContent = message; stage().append(p);
+    return p;
   }
   function renderBinary(bytes, name) {
     const rows = [];
@@ -289,6 +294,8 @@
     $("#viewerOriginal").disabled = false;
     $("#viewerOriginal").textContent = file.isRangeSource ? "Open source URL" : "Download original";
     $("#viewerCopy").disabled = true;
+    const inspect = $("#viewerInspect");
+    if (inspect) inspect.disabled = !!file.isRangeSource || !(window.SpaceInspector && window.SpaceInspector.inspect);
   }
   async function renderImage(file, kind) {
     if(file.size>MAX_CONVERT_BYTES)throw new Error("Image viewing is capped at 100 MB in this browser to protect memory.");
@@ -573,31 +580,24 @@
     return false;
   }
   async function renderNetCDF(file) {
-    if (file.size > MAX_CONVERT_BYTES) throw new Error("NetCDF preview is limited to 100 MB in the browser.");
+    if (file.size > MAX_SCIENCE_BYTES) throw new Error("NetCDF files over 400 MB are too large for this browser tab. Use Panoply or xarray instead.");
     const module = await importModule(MODULES.netcdf);
     if (typeof module.NetCDFReader !== "function") throw new Error("NetCDF JavaScript reader API was not available.");
     const reader = new module.NetCDFReader(new Uint8Array(await file.arrayBuffer()));
-    const dimensions = (reader.dimensions || []).map((d) => [d.name, d.size]);
-    const variables = (reader.variables || []).map((v) => [v.name, (v.dimensions || []).map((d) => typeof d === "string" ? d : d.name || d).join(" × "), v.type || "", v.size == null ? "" : String(v.size), JSON.stringify(v.attributes || [])]);
-    addHeading("NetCDF classic / 64-bit offset viewer", "Reads NetCDF classic formats through netcdfjs. NetCDF-4/HDF5 containers use the HDF5 viewer instead; this is a metadata/sample preview, not a replacement for calibrated scientific analysis.");
-    metaStrip([["VERSION",reader.version || "NetCDF"],["DIMENSIONS",String(dimensions.length)],["VARIABLES",String(variables.length)]]);
-    addTable(variables,["Variable","Dimensions","Type","Elements","Attributes"],"Variable metadata. The selected data shown below is sampled only when the variable is small.");
-    if (dimensions.length) addTable(dimensions,["Dimension","Length"],"Named dimensions.");
-    const first = (reader.variables || []).find((v) => Number(v.size) > 0 && Number(v.size) <= 2000);
-    if (first) {
-      try {
-        const values = reader.getDataVariable(first.name || first);
-        const array = Array.from(values || []).slice(0,2000).map((v) => [v]);
-        addTable(array,["Value"],"Sample values for " + first.name + "; values are shown in the source's numeric representation.");
-      } catch (err) { addNotice("Variable values could not be decoded: " + err.message,"warn"); }
-    } else if (variables.length) addNotice("No variable with at most 2,000 elements was auto-read. Metadata is available; use a specialist scientific workflow for large arrays.","warn");
-    const attrs = (reader.globalAttributes || []).map((a) => [a.name, a.type || "", typeof a.value === "object" ? JSON.stringify(a.value) : safeText(a.value)]);
-    if (attrs.length) addTable(attrs,["Global attribute","Type","Value"],"Global attributes.");
-    currentPreview = {type:"netcdf", text: JSON.stringify({dimensions:dimensions,variables:variables},null,2)};
+    const sci = netcdfScience(reader);
+    addHeading("NetCDF classic viewer", "Reads NetCDF classic and 64-bit offset files with netcdfjs. Choose a variable on the left to export it as CSV, Excel, JSON or a PNG image. Scale factors, offsets and fill values from the file are applied, and CF time axes become real dates.");
+    metaStrip([["VERSION",reader.version || "NetCDF"],["DIMENSIONS",String((reader.dimensions || []).length)],["VARIABLES",String(sci.items.length)]]);
+    renderScienceSummary(sci);
+    const dims = sci.metadata.dimensions.map((d) => [d.name, d.length.toLocaleString() + (d.unlimited ? " (unlimited)" : "")]);
+    if (dims.length) addTable(dims,["Dimension","Length"],"Named dimensions.");
+    const attrs = Object.entries(sci.metadata.globalAttributes).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : safeText(v)]);
+    if (attrs.length) addTable(attrs,["Global attribute","Value"],"Global attributes.");
+    attachScience(sci);
+    currentPreview = {type:"netcdf", text: window.SpaceConvert.toJSON(sci.metadata)};
     $("#viewerCopy").disabled = false;
   }
   async function renderHDF5(file) {
-    if (file.size > MAX_CONVERT_BYTES) throw new Error("HDF5/Nexus preview is limited to 100 MB in the browser. Use a native HDF5 tool for larger files.");
+    if (file.size > MAX_SCIENCE_BYTES) throw new Error("HDF5 files over 400 MB are too large for this browser tab. Use HDFView, Panoply or h5py instead.");
     const module = await importModule(MODULES.hdf5);
     const h5 = module.default || module.h5wasm || module;
     if (!h5 || !h5.ready) throw new Error("HDF5 WebAssembly reader did not initialize.");
@@ -605,79 +605,22 @@
     const FS = (loaded && loaded.FS) || h5.FS;
     if (!FS || typeof h5.File !== "function") throw new Error("HDF5 reader API is unavailable in this browser.");
     const safeName = "/space-" + Date.now() + "-" + file.name.replace(/[^a-zA-Z0-9_.-]/g,"_").slice(-90);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let handle = null, datasets = [];
+    FS.writeFile(safeName, new Uint8Array(await file.arrayBuffer()));
+    let handle = null;
+    const release = () => { try { if (handle && typeof handle.close === "function") handle.close(); } catch (_) {} try { FS.unlink(safeName); } catch (_) {} handle = null; };
     try {
-      FS.writeFile(safeName, bytes);
       handle = new h5.File(safeName,"r");
-      const visit = (node,path,depth) => {
-        if (!node || datasets.length >= 500 || depth > 6) return;
-        let keys = [];
-        try { keys = typeof node.keys === "function" ? node.keys() : []; } catch (_) {}
-        if (keys && keys.length) {
-          keys.slice(0,100).forEach((key) => {
-            const childPath = (path === "/" ? "" : path) + "/" + key;
-            let child = null;
-            try { child = handle.get(childPath); } catch (_) { try { child = node.get(key); } catch (__) {} }
-            if (!child) return;
-            let subkeys = [];
-            try { subkeys = typeof child.keys === "function" ? child.keys() : []; } catch (_) {}
-            if (subkeys && subkeys.length) {
-              datasets.push([childPath,"Group","",String(subkeys.length),""]);
-              visit(child,childPath,depth+1);
-            } else {
-              const shape = Array.from(child.shape || child.metadata && child.metadata.shape || []);
-              const dtype = child.dtype || child.metadata && child.metadata.dtype || "";
-              const count = shape.length ? shape.reduce((a,b) => a * Number(b || 0),1) : Number(child.metadata && child.metadata.total_size || 0);
-              datasets.push([childPath,"Dataset",shape.join(" × "),String(count),String(dtype)]);
-              if (shape.length && count > 0 && count <= 2000) {
-                try {
-                  const values = typeof child.to_array === "function" ? child.to_array() : child.value;
-                  const flat = [];
-                  const flatten = (v) => { if(Array.isArray(v) || ArrayBuffer.isView(v)){for(const x of v)flatten(x);} else if(flat.length<2000) flat.push(v); };
-                  flatten(values);
-                  if (flat.length) child.__spaceSample = flat.slice(0,2000);
-                } catch (_) {}
-              }
-            }
-          });
-        }
-      };
-      visit(handle,"/",0);
-      addHeading("HDF5 / NetCDF-4 / NeXus viewer","Lists groups, dataset shapes and datatypes using h5wasm (WebAssembly HDF5). Small datasets may show a sample; compression filters and some exotic datatypes require additional plugins.");
-      metaStrip([["CONTAINER","HDF5"],["OBJECTS",String(datasets.length)],["FILE SIZE",formatBytes(file.size)]]);
-      addTable(datasets,["Path","Kind","Shape","Elements / children","Datatype"],"Object tree limited to 500 entries and depth 6.");
-      const sample = [];
-      const find = (node,path,depth) => {
-        if(!node || sample.length || depth>6) return;
-        let keys=[];try{keys=typeof node.keys==="function"?node.keys():[];}catch(_){}
-        for(const key of keys||[]) {
-          let child=null;const childPath=(path==="/"?"":path)+"/"+key;
-          try{child=handle.get(childPath);}catch(_){}
-          if(!child)continue;
-          let subkeys=[];try{subkeys=typeof child.keys==="function"?child.keys():[];}catch(_){}
-          if(subkeys&&subkeys.length){find(child,childPath,depth+1);continue;}
-          const shape=Array.from(child.shape||child.metadata&&child.metadata.shape||[]);
-          const count=shape.length?shape.reduce((a,b)=>a*Number(b||0),1):Infinity;
-          if(count>0&&count<=2000) {
-            try {
-              const values=typeof child.to_array==="function"?child.to_array():child.value;
-              const flat=[];const flatten=(v)=>{if(Array.isArray(v)||ArrayBuffer.isView(v)){for(const x of v)flatten(x);}else if(flat.length<2000)flat.push(v);};flatten(values);
-              if(flat.length) sample.push({path:childPath,values:flat.slice(0,2000)});
-            } catch (_) {}
-          }
-          if(sample.length)break;
-        }
-      };
-      find(handle,"/",0);
-      if(sample.length) addTable(sample[0].values.map((v,i)=>[i,v]),["Index","Value"],"Sample from " + sample[0].path + "; source file remains unchanged.");
-      else addNotice("Metadata listing loaded, but no small dataset could be auto-sampled. Use the HDF5-aware official application for full inspection.","warn");
-      currentPreview={type:"hdf5",text:JSON.stringify(datasets,null,2)};
+      const sci = h5Science(handle);
+      addHeading(sci.format + " viewer","Lists every group and dataset with h5wasm (WebAssembly HDF5). Choose a dataset on the left to export it as CSV, Excel, JSON or a PNG image. NetCDF-4 dimensions, scale factors and fill values are applied.");
+      metaStrip([["CONTAINER",sci.format],["DATASETS",String(sci.metadata.datasets.length)],["GROUPS",String(sci.metadata.groups.length)],["FILE SIZE",formatBytes(file.size)]]);
+      renderScienceSummary(sci);
+      const rootAttrs = Object.entries(sci.metadata.rootAttributes).map(([k, v]) => [k, typeof v === "object" ? window.SpaceConvert.toJSON(v, 0) : safeText(v)]);
+      if (rootAttrs.length) addTable(rootAttrs,["File attribute","Value"],"Attributes on the root group.");
+      attachScience(sci);
+      activeViewerCleanup = release;
+      currentPreview={type:"hdf5",text:window.SpaceConvert.toJSON(sci.metadata)};
       $("#viewerCopy").disabled=false;
-    } finally {
-      try { if(handle && typeof handle.close==="function") handle.close(); } catch (_) {}
-      try { FS.unlink(safeName); } catch (_) {}
-    }
+    } catch (err) { release(); throw err; }
   }
   async function parseParquetFile(file) {
     if (file.size > MAX_CONVERT_BYTES) throw new Error("Parquet preview is limited to 100 MB in the browser. Use a row-group/columnar query engine for larger files.");
@@ -689,43 +632,73 @@
     const schema=module.parquetSchema(metadata);
     const columns=(schema.children||[]).map((child)=>child.element && child.element.name).filter(Boolean).slice(0,40);
     const totalRows=Number(metadata.num_rows || 0);
-    const rows=await module.parquetReadObjects({file:asyncBuffer,columns:columns.length?columns:undefined,rowStart:0,rowEnd:Math.min(MAX_TABLE_ROWS,totalRows || MAX_TABLE_ROWS)});
-    return {rows:rows,fields:columns.length?columns:Array.from(new Set(rows.flatMap((row)=>Object.keys(row)))),metadata:metadata,schema:schema};
+    const rows=await parquetRows(module,{file:asyncBuffer,columns:columns.length?columns:undefined,rowStart:0,rowEnd:Math.min(MAX_TABLE_ROWS,totalRows || MAX_TABLE_ROWS)});
+    const allFields=(schema.children||[]).map((child)=>child.element && child.element.name).filter(Boolean);
+    return {rows:rows,fields:columns.length?columns:Array.from(new Set(rows.flatMap((row)=>Object.keys(row)))),allFields:allFields,metadata:metadata,schema:schema};
+  }
+  /* Compressed Arrow and Parquet files: LZ4 and ZSTD (Arrow), and gzip, brotli, zstd, lz4 (Parquet). */
+  async function arrowTableFromBytes(module, bytes) {
+    const registry = module.compressionRegistry, types = module.CompressionType;
+    if (registry && types && !registry.get(types.LZ4_FRAME)) registry.set(types.LZ4_FRAME, { decode: (b) => window.SpaceConvert.lz4FrameDecode(b) });
+    try { return module.tableFromIPC(bytes); }
+    catch (err) {
+      if (!/codec not found/i.test(String(err && err.message)) || !registry || !types || registry.get(types.ZSTD)) throw err;
+      const zstd = await importModule(MODULES.zstd).catch(() => null);
+      if (!zstd || typeof zstd.decompress !== "function") throw new Error("This Arrow file uses ZSTD compression and the ZSTD decoder could not be loaded. Check your connection and try again.");
+      registry.set(types.ZSTD, { decode: (b) => { const out = zstd.decompress(b); return out.byteOffset % 8 ? out.slice() : out; } });
+      return module.tableFromIPC(bytes);
+    }
+  }
+  async function parquetRows(module, options) {
+    try { return await module.parquetReadObjects(options); }
+    catch (err) {
+      if (!/compress|codec|unsupported/i.test(String(err && err.message))) throw err;
+      const codecs = await importModule(MODULES.parquetCodecs).catch(() => null);
+      if (!codecs || !codecs.compressors) throw new Error("This Parquet file uses a compression the basic reader does not include, and the extra decoders could not be loaded. Check your connection and try again.");
+      return module.parquetReadObjects(Object.assign({}, options, { compressors: codecs.compressors }));
+    }
   }
   async function parseArrowFile(file) {
     if(file.size>MAX_CONVERT_BYTES)throw new Error("Arrow / Feather preview is limited to 100 MB in the browser.");
     const module=await importModule(MODULES.arrow);
     if(typeof module.tableFromIPC!=="function")throw new Error("Apache Arrow IPC reader did not expose tableFromIPC.");
-    const table=module.tableFromIPC(new Uint8Array(await file.arrayBuffer()));
+    const table=await arrowTableFromBytes(module,new Uint8Array(await file.arrayBuffer()));
     const fields=(table.schema.fields||[]).map((field)=>field.name).slice(0,40);
     const n=Math.min(MAX_TABLE_ROWS,Number(table.numRows||0));
     const rows=[];
     for(let i=0;i<n;i++){
       const row={};
-      fields.forEach((field)=>{let value;try{value=table.getChild(field)?.get(i);}catch(_){value="";}row[field]=value===undefined?null:value;});
+      fields.forEach((field)=>{let value;try{value=arrowCell(table.getChild(field)?.get(i),arrowIsTime(table.schema.fields.find((f)=>f.name===field)));}catch(_){value="";}row[field]=value===undefined?null:value;});
       rows.push(row);
     }
-    return {rows:rows,fields:fields,totalRows:Number(table.numRows||0),schema:table.schema};
+    return {rows:rows,fields:fields,totalRows:Number(table.numRows||0),schema:table.schema,table:table};
   }
   async function renderArrow(file) {
     addHeading("Apache Arrow / Feather viewer","Reads Arrow IPC files and Feather v2/IPC data through apache-arrow. The preview is bounded to 250 rows and 40 columns; this is not a full analytical query engine.");
     const parsed=await parseArrowFile(file);
     metaStrip([["TOTAL ROWS",Number(parsed.totalRows).toLocaleString()],["COLUMNS",String(parsed.fields.length)],["SAMPLE ROWS",String(parsed.rows.length)]]);
     addTable(parsed.rows.map((row)=>parsed.fields.map((field)=>row[field])),parsed.fields,"Bounded row sample. Nested Arrow values are displayed as values, not flattened.");
-    addPre(JSON.stringify(parsed.schema,null,2),"ARROW SCHEMA");
-    currentPreview={type:"arrow",rows:parsed.rows,headers:parsed.fields,text:JSON.stringify(parsed.schema,null,2)};
+    const sci=arrowScience(file,parsed.table);
+    const schemaText=window.SpaceConvert.toJSON(sci.metadata.schema);
+    addPre(schemaText,"ARROW SCHEMA");
+    attachScience(sci);
+    addNotice("The table above shows the first "+parsed.rows.length+" rows. Conversions export every row and every column.");
+    currentPreview={type:"arrow",rows:parsed.rows,headers:parsed.fields,text:schemaText};
     $("#viewerCopy").disabled=false;
   }
   async function renderParquet(file) {
-    addHeading("Apache Parquet / GeoParquet viewer","Reads a bounded row sample in-browser using hyparquet. This supports inspection and small exports, not full-size analytical queries; some uncommon codecs may require an extra codec package.");
+    addHeading("Apache Parquet / GeoParquet viewer","Reads a bounded row sample in-browser using hyparquet. This supports inspection and small exports, not full-size analytical queries; Compressed files (Snappy, gzip, ZSTD, LZ4, Brotli) are supported; extra decoders load only when needed.");
     status("Reading Parquet footer and selected rows…");
     const parsed=await parseParquetFile(file);
     const meta=parsed.metadata;
     const total=Number(meta.num_rows||0);
     metaStrip([["ROWS",Number.isFinite(total)?total.toLocaleString():"unknown"],["COLUMNS",String(parsed.fields.length)],["SAMPLE ROWS",String(parsed.rows.length)]]);
     addTable(parsed.rows.map((r)=>parsed.fields.map((f)=>r[f])),parsed.fields,"Row sample only. Full record count may be much larger; no rows beyond the preview limit are loaded.");
-    addPre(JSON.stringify(parsed.schema,null,2),"PARQUET SCHEMA");
-    currentPreview={type:"parquet",rows:parsed.rows,headers:parsed.fields,text:JSON.stringify(parsed.schema,null,2)};
+    const schemaText=window.SpaceConvert.toJSON(parsed.schema);
+    addPre(schemaText,"PARQUET SCHEMA");
+    attachScience(parquetScience(file,meta,parsed.allFields.length?parsed.allFields:parsed.fields));
+    addNotice("The table above shows the first "+parsed.rows.length+" rows. Conversions export every row"+(total>window.SpaceConvert.LIMITS.tableRows?" up to "+window.SpaceConvert.LIMITS.tableRows.toLocaleString():"")+" and every column.");
+    currentPreview={type:"parquet",rows:parsed.rows,headers:parsed.fields,text:schemaText};
     $("#viewerCopy").disabled=false;
   }
   function fitsValue(view,bitpix,offset) {
@@ -748,13 +721,21 @@
     const endian=String.fromCharCode(header[126]||0,header[127]||0);
     const versionHex="0x"+header[125].toString(16).padStart(2,"0")+header[124].toString(16).padStart(2,"0");
     const isHdf5=await isHDF5File(file);
-    addHeading("MATLAB MAT-file inspector","Shows the MATLAB file header and identifies the main container family. Older MAT-file array data is not converted without a format-aware parser; MATLAB v7.3 files use an HDF5 container.");
+    addHeading("MATLAB MAT-file reader","Reads numeric, logical and text variables from MATLAB v5 to v7 files (compressed or not), including variables inside structs and cells. MATLAB v7.3 files are HDF5 and open in the HDF5 reader.");
     metaStrip([["CONTAINER",isHdf5?"MATLAB v7.3 / HDF5":"MATLAB MAT-file"],["SIZE",formatBytes(file.size)],["ENDIAN MARKER",endian||"unknown"],["HEADER VERSION",versionHex]]);
     addPre(text||"MATLAB Level-5 header is not readable as text.", "MAT-FILE DESCRIPTIVE HEADER");
-    addNotice(isHdf5?"This file has an HDF5 signature. Try the HDF5 reader for group and dataset metadata. MATLAB object semantics and sparse/cell structures may need MATLAB-compatible software.":"Header inspection only. Full MATLAB Level-5 parsing and variable export are not implemented for all classes/compression layouts; use MATLAB, GNU Octave or a specialist MAT-file reader for scientific conversions.","warn");
+    const notice=addNotice(isHdf5?"This file has an HDF5 signature. Try the HDF5 reader for group and dataset metadata. MATLAB object semantics and sparse/cell structures may need MATLAB-compatible software.":"Header inspection only. Full MATLAB Level-5 parsing and variable export are not implemented for all classes/compression layouts; use MATLAB, GNU Octave or a specialist MAT-file reader for scientific conversions.","warn");
     currentPreview={type:"mat",text:text,headerVersion:versionHex,endian:endian,hdf5:isHdf5};
     $("#viewerCopy").disabled=false;
     setTargets([{value:"report-json",label:"Export file report → JSON"},{value:"zip",label:"Create ZIP archive"}]);
+    if(isHdf5)return;
+    const sci=await matScience(file).catch((err)=>{addNotice("Variables could not be read: "+((err&&err.message)||err),"warn");return null;});
+    if(sci&&sci.items.length){
+      notice.remove();
+      attachScience(sci);
+      renderScienceSummary(sci,"Variables you can convert");
+      if(sci.skipped.length)addNotice("Not converted: "+sci.skipped.join(", ")+". Sparse matrices and MATLAB objects need MATLAB, Octave or scipy.","warn");
+    }
   }
   async function inspectFitsHdus(file) {
     if(file.size>MAX_CONVERT_BYTES)return {hdus:[],error:"HDU enumeration skipped above the 100 MB browser safety limit."};
@@ -1183,6 +1164,28 @@
     finally {button.disabled=false;}
   }
   async function renderFits(file) {
+    let viewError=null;
+    try { await renderFitsView(file); } catch(err) { viewError=err; }
+    try {
+      let sci=await fitsScience(file);
+      const compressed=sci.items.filter((it)=>it.attrs&&(it.attrs.ZIMAGE===true||String(it.attrs.ZIMAGE).trim().toUpperCase()==="T"));
+      if(compressed.length&&window.SpaceReaders&&window.SpaceReaders.fz){
+        try{
+          const fz=await window.SpaceReaders.fz.read(file,readerContext(file));
+          const keep=sci.items.filter((it)=>!compressed.includes(it)&&!(fz.items||[]).some((f)=>f.label===it.label));
+          sci=Object.assign({},sci,{items:keep.concat(fz.items||[]),headerText:fz.headerText||sci.headerText});
+        }catch(err){addNotice("A tile-compressed image in this file could not be decompressed: "+err.message,"warn");}
+      }
+      attachScience(sci);
+      renderScienceSummary(sci,{title:"What you can convert",note:"Every image and table in this FITS file, read straight from the data. Pick one on the left. Tables export in full, images at full resolution."});
+      if(!currentPreview || currentPreview.type!=="fits") currentPreview={type:"fits",text:sci.headerText};
+      if(viewError) addNotice("The preview could not be drawn ("+viewError.message+"), but the data can still be converted.","warn");
+    } catch(err) {
+      if(viewError) throw viewError;
+      addNotice("FITS conversion reader: "+err.message,"warn");
+    }
+  }
+  async function renderFitsView(file) {
     if(file.isRangeSource || file.size>MAX_CONVERT_BYTES) return renderFitsRangePreview(file);
     const fitsInspection=await inspectFitsHdus(file);
     const bytes=await readHead(file,Math.min(file.size,2880*32));
@@ -1214,7 +1217,6 @@
         addTable(fitsTableSample.rows.map((row)=>fitsTableSample.fields.map((field)=>row[field])),
           fitsTableSample.fields,
           fitsTableSample.name+" · "+fitsTableSample.totalRows.toLocaleString()+" total rows; showing up to "+MAX_TABLE_ROWS+". Table values are parsed by FITS.js.");
-        addNotice("FITS table export is limited to the displayed sample rows. Use FITS-aware astronomy software for complete table exports or scientific validation.","warn");
       }
     } catch(err) { addNotice("FITS table preview could not be read: "+err.message,"warn"); }
     if(end<0 || naxis<2 || !width || !height || ![8,16,32,-32,-64].includes(bitpix)) {
@@ -1247,26 +1249,33 @@
     $("#viewerCopy").disabled=false;
   }
   async function renderGeoTiff(file) {
-    if(file.size>MAX_CONVERT_BYTES)throw new Error("GeoTIFF viewing is capped at 100 MB in this browser. Use GDAL or QGIS for larger rasters.");
+    if(file.size>MAX_SCIENCE_BYTES)throw new Error("GeoTIFF files over 400 MB are too large for this browser tab. Use GDAL or QGIS for larger rasters.");
     await loadScript(LIB.geotiff,()=>!!window.GeoTIFF);
     const tiff=await window.GeoTIFF.fromBlob(file);
     const image=await tiff.getImage();
     const width=image.getWidth(),height=image.getHeight(),samples=image.getSamplesPerPixel()||1;
     const outW=Math.min(1200,width),outH=Math.max(1,Math.round(height*outW/width));
     const data=await image.readRasters({width:outW,height:outH,interleave:true});
+    let nodata=null;try{nodata=image.getGDALNoData();}catch(_){}
+    const isNoData=(v)=>!Number.isFinite(v)||(nodata!=null&&v===nodata);
     const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
     const count=outW*outH;
-    for(let p=0;p<count;p++)for(let c=0;c<Math.min(3,samples);c++){const v=Number(data[p*samples+c]);if(Number.isFinite(v)){min[c]=Math.min(min[c],v);max[c]=Math.max(max[c],v);}}
+    for(let p=0;p<count;p++)for(let c=0;c<Math.min(3,samples);c++){const v=Number(data[p*samples+c]);if(!isNoData(v)){min[c]=Math.min(min[c],v);max[c]=Math.max(max[c],v);}}
     const canvas=document.createElement("canvas");canvas.className="viewer-science-canvas";canvas.width=outW;canvas.height=outH;
-    const ctx=canvas.getContext("2d"),img=ctx.createImageData(outW,outH);
-    for(let p=0;p<count;p++) {
-      for(let c=0;c<3;c++){
-        const band=Math.min(c,samples-1),v=Number(data[p*samples+band]),span=(max[band]-min[band])||1;
-        img.data[p*4+c]=Math.max(0,Math.min(255,Math.round((v-min[band])/span*255)));
+    const ctx=canvas.getContext&&canvas.getContext("2d");
+    if(ctx){
+      const img=ctx.createImageData(outW,outH);
+      for(let p=0;p<count;p++) {
+        let empty=false;
+        for(let c=0;c<3;c++){
+          const band=Math.min(c,samples-1),v=Number(data[p*samples+band]),span=(max[band]-min[band])||1;
+          if(isNoData(v))empty=true;
+          img.data[p*4+c]=Math.max(0,Math.min(255,Math.round((v-min[band])/span*255)));
+        }
+        img.data[p*4+3]=empty?0:255;
       }
-      img.data[p*4+3]=255;
+      ctx.putImageData(img,0,0);
     }
-    ctx.putImageData(img,0,0);
     addHeading("GeoTIFF / cloud-optimized raster viewer","A downsampled display stretch is used for preview. Raw raster values, georeferencing and scientific units are not altered in the original file.");
     const frame=document.createElement("div");frame.className="viewer-image-frame";frame.append(canvas);stage().append(frame);
     metaStrip([["RASTER",width+" × "+height],["BANDS",String(samples)],["PREVIEW",outW+" × "+outH]]);
@@ -1274,6 +1283,11 @@
     try { info.origin=image.getOrigin(); info.resolution=image.getResolution(); info.boundingBox=image.getBoundingBox(); } catch(_){}
     addPre(JSON.stringify(info,null,2),"GEOREFERENCE METADATA");
     currentPreview={type:"tiff",canvas:canvas,metadata:info};
+    try {
+      const sci=await geotiffScience(tiff,image,file);
+      attachScience(sci);
+      renderScienceSummary(sci,{title:"What you can convert",note:"Each band at full resolution. CSV exports include map coordinates for every pixel when the file is georeferenced."});
+    } catch(err) { addNotice("Band export is unavailable: "+err.message,"warn"); }
   }
   function inspectZipCentralDirectory(bytes) {
     const u16=(offset)=>bytes[offset] | (bytes[offset+1] << 8);
@@ -1447,6 +1461,7 @@
     $("#viewerCopy").disabled=false;
     const fakeZarrFile=new File([new Uint8Array(0)],file.name.replace(/\.zip$/i,"").replace(/\.zarr$/i,"")+".zarr",{type:"application/octet-stream"});
     activeFormatRecord=await findFormatRecord(fakeZarrFile);
+    try { const sci=await zarrScience(zarr,store,arrays); attachScience(sci); if(sci.items.length>1) renderScienceSummary(sci,{title:"What you can convert",note:"Every array in this Zarr store. Pick one on the left."}); } catch(err) { addNotice("Full-array export is unavailable: "+err.message,"warn"); }
     setTargets(targetsFor(file,"zarr"));
   }
   async function renderArchive(file) {
@@ -1769,7 +1784,7 @@
     const db=new SQL.Database(new Uint8Array(await file.arrayBuffer()));
     const tables=db.exec("SELECT name, type, sql FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY type, name")[0];
     const items=tables?tables.values.map((r)=>({name:String(r[0]),type:String(r[1]),sql:String(r[2]||"")})):[];
-    addHeading("SQLite database & query viewer","The database is opened read-only in memory from the original bytes. Queries are restricted to a single read-only SELECT / WITH statement; the original database file is never modified.");
+    addHeading("SQLite database & query viewer","The database is opened read-only in memory from the original bytes. Queries are restricted to a single read-only SELECT statement; the original database file is never modified.");
     metaStrip([["OBJECTS",String(items.length)],["DATABASE SIZE",formatBytes(file.size)],["QUERY MODE","SELECT only"]]);
     if(items.length)addTable(items.map((item)=>[item.name,item.type,item.sql]),["Object","Type","Definition"],"Tables and views detected in this database.");
     const area=document.createElement("textarea");area.className="viewer-sql-input";area.id="viewerSqlQuery";area.rows=4;area.spellcheck=false;
@@ -1780,7 +1795,7 @@
     const queryStatus=document.createElement("div");queryStatus.className="viewer-query-status";queryStatus.setAttribute("role","status");
     const out=document.createElement("div");out.className="viewer-query-output";
     const wrap=document.createElement("div");wrap.className="viewer-query-box";
-    const label=document.createElement("label");label.textContent="SQL query (SELECT only)";
+    const label=document.createElement("label");label.htmlFor="viewerSqlQuery";label.textContent="SQL query (SELECT only · Ctrl/⌘ + Enter to run)";
     wrap.append(label,area,run,queryStatus,out);stage().append(wrap);
     const queryState={rows:[],fields:[],sql:area.value};
     const execute=()=>{
@@ -1796,7 +1811,7 @@
         queryState.rows=first?first.values.slice(0,MAX_TABLE_ROWS).map((values)=>Object.fromEntries(queryState.fields.map((field,i)=>[field,values[i]]))):[];
         queryState.sql=query;
         out.replaceChildren();
-        if(first)addTable(queryState.rows.map((row)=>queryState.fields.map((field)=>row[field])),queryState.fields,"At most "+MAX_TABLE_ROWS+" rows are returned to the interface to protect browser memory. Add ORDER BY / LIMIT in your query as required.");
+        if(first)addTable(queryState.rows.map((row)=>queryState.fields.map((field)=>row[field])),queryState.fields,"At most "+MAX_TABLE_ROWS+" rows are shown, to protect browser memory. Add ORDER BY / LIMIT in your query as required.",out);
         else {const note=document.createElement("p");note.className="viewer-caption";note.textContent="The statement returned no row set.";out.append(note);}
         queryStatus.textContent="Query completed: up to "+queryState.rows.length+" row(s), "+queryState.fields.length+" column(s).";
         queryStatus.className="viewer-query-status success";
@@ -1806,6 +1821,7 @@
       } catch(err) {queryStatus.textContent="SQLite error: "+err.message;queryStatus.className="viewer-query-status error";}
     };
     run.addEventListener("click",execute);
+    area.addEventListener("keydown",(e)=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();execute();}});
     currentPreview={type:"sqlite",db:db,rows:[],headers:[],sql:area.value,tables:items};
     setTargets(targetsFor(file,"sqlite"));
     if(items.length)execute();
@@ -1842,19 +1858,126 @@
       addNotice("Geometry decoded without DBF attributes or PRJ reprojection. For a complete GIS layer, load a ZIP containing matching .shp/.shx/.dbf and optional .prj/.cpg files.","warn");
     }
   }
+  function hideScienceSelect() {
+    const select=$("#viewerVariable"),label=$("#viewerVariableLabel");
+    if(select){select.classList.add("hidden");select.replaceChildren();}
+    if(label)label.classList.add("hidden");
+  }
+  const SPICE_TEXT_EXT=[".tf",".ti",".tls",".tsc",".tm",".fk",".ik",".lsk",".sclk",".tpc",".pck"];
+  /* ---------- Readers in readers/*.js: CDF, GRIB, HDF4, JPEG 2000, tile-compressed FITS, PDS4 ---------- */
+  let companionFiles = [];
+  const READER_INFO = {
+    fz: ["Compressed FITS image", "Tile-compressed FITS (RICE, GZIP, PLIO, HCOMPRESS) is decompressed here, with quantization and dithering undone, so the values match fpack/funpack and astropy."],
+    pds4: ["PDS4 product", "The XML label describes the data file(s). Arrays and tables are read from the data file with scaling and special constants applied."],
+    hdf4: ["HDF4 / HDF-EOS2 file", "Scientific datasets are read with their dimension names, scales, fill values and calibration (scale and offset) applied."],
+    grib: ["GRIB weather and climate data", "Each GRIB message is one field. Values are unpacked (simple, complex, PNG, JPEG 2000, CCSDS) and missing points are left empty."],
+    cdf: ["NASA CDF file", "Variables are read with their DEPEND_ coordinates, fill values and epoch times (EPOCH, EPOCH16, TT2000) as dates."],
+    jp2: ["JPEG 2000 image", "Each band is decoded at full bit depth. GeoJP2 and GMLJP2 georeferencing gives map coordinates."]
+  };
+  function readerContext(file) {
+    return {
+      fflate: async () => { await loadScript(LIB.fflate, () => !!window.fflate); return window.fflate; },
+      importModule: (url) => importModule(url),
+      loadScript: (url, test) => loadScript(url, test),
+      findFile: async (name) => {
+        const want = String(name || "").toLowerCase().split(/[\\/]/).pop();
+        const pool = companionFiles.concat([file]);
+        return pool.find((f) => f.name.toLowerCase() === want) || null;
+      }
+    };
+  }
+  /* Several files chosen together (a PDS4 label with its data files): open the label, keep the rest at hand. */
+  function primaryOf(files) {
+    companionFiles = files.slice();
+    if (files.length < 2) return files[0] || null;
+    return files.find((f) => /\.(xml|lblx)$/i.test(f.name)) || files.find((f) => /\.(lbl|hdr)$/i.test(f.name)) || files[0];
+  }
+  function safeSniff(reader, head) { try { return !!reader.sniff(head); } catch (_) { return false; } }
+  async function pickSpaceReader(file, ext) {
+    const R = window.SpaceReaders;
+    if (!R || file.isRangeSource) return null;
+    const name = file.name.toLowerCase(), head = await readHead(file, 4096);
+    const extHit = (k) => R[k] && R[k].extensions.some((e) => name.endsWith(e));
+    if (R.fz && (extHit("fz") || safeSniff(R.fz, head))) return "fz";
+    if (R.pds4 && [".xml", ".lblx"].includes(ext) && safeSniff(R.pds4, head)) return "pds4";
+    if (R.hdf4 && safeSniff(R.hdf4, head)) return "hdf4";
+    if (R.cdf && safeSniff(R.cdf, head)) return "cdf";
+    if (R.jp2 && safeSniff(R.jp2, head)) return "jp2";
+    if (R.grib && (extHit("grib") || String.fromCharCode(head[0], head[1], head[2], head[3]) === "GRIB") && safeSniff(R.grib, head)) return "grib";
+    return null;
+  }
+  function renderMissingCompanions(file, names) {
+    addHeading("PDS4 label: data file needed", "This label describes data stored in a separate file. Add it and the label will be read again.");
+    addTable(names.map((n) => [n]), ["Data file the label points to"], "");
+    const wrap = document.createElement("div"); wrap.className = "viewer-actions";
+    const input = document.createElement("input"); input.type = "file"; input.multiple = true; input.className = "viewer-file-input"; input.setAttribute("aria-label", "Choose the data file named in the label");
+    const button = document.createElement("button"); button.type = "button"; button.className = "btn primary"; button.textContent = names.length > 1 ? "Add the data files" : "Add " + names[0];
+    button.addEventListener("click", () => input.click());
+    input.addEventListener("change", () => { const added = Array.from(input.files || []); if (!added.length) return; companionFiles = companionFiles.concat(added); renderFile(file).catch((err) => status(err.message, "error")); });
+    wrap.append(button, input); stage().append(wrap);
+    addNotice("Tip: you can also select or drop the label and its data files together.", "");
+    currentPreview = { type: "pds4-label", text: "" };
+    status("Add " + names.join(", ") + " to read this PDS4 product.", "");
+  }
+  async function renderSpaceReader(file, ext) {
+    const key = await pickSpaceReader(file, ext);
+    if (!key) return false;
+    let sci;
+    try { sci = await window.SpaceReaders[key].read(file, readerContext(file)); }
+    catch (err) {
+      const message = String((err && err.message) || err);
+      if (key === "pds4" && message.startsWith("PDS4_DATA_MISSING:")) { renderMissingCompanions(file, message.slice(18).split("|").filter(Boolean)); return true; }
+      throw err;
+    }
+    const info = READER_INFO[key];
+    addHeading(info[0] + " · " + (sci.format || key.toUpperCase()), info[1]);
+    const items = sci.items || [];
+    metaStrip([["FORMAT", sci.format || key.toUpperCase()], ["ARRAYS", String(items.filter((i) => i.kind === "dataset" && !i.isCoordinate).length)], ["TABLES", String(items.filter((i) => i.kind === "table").length)], ["SIZE", formatBytes(file.size)]]);
+    attachScience(sci);
+    renderScienceSummary(sci, "What you can convert");
+    if (sci.warnings && sci.warnings.length) sci.warnings.slice(0, 8).forEach((w) => addNotice(String(w), "warn"));
+    if (sci.headerText) addPre(String(sci.headerText).slice(0, 60000) + (sci.headerText.length > 60000 ? "\n… (export Headers → TXT for the rest)" : ""), "HEADERS AND LABELS");
+    currentPreview = { type: key, text: sci.headerText || "" };
+    $("#viewerCopy").disabled = !sci.headerText;
+    return true;
+  }
+
+  async function renderSpecialScience(file,ext) {
+    let sci=null,title="",note="";
+    if([".img",".lbl",".qub",".imq"].includes(ext) || [".vic",".vicar"].includes(ext) || ext===".cub" || [".dat",".raw"].includes(ext)) {
+      sci=await isisScience(file) || await vicarScience(file) || await pds3Science(file);
+      if(sci) { title=sci.format+" product"; note="Label read from the file. Pick an image on the left to export it as PNG, CSV, Excel or JSON. Label values for scaling and missing data are applied."; }
+    }
+    if(!sci && ext===".ict" && file.size<=MAX_TEXT_BYTES) { sci=icarttScience(await file.text(),file); title="ICARTT measurements"; note="Header lines are kept as metadata; missing-value flags become empty cells."; }
+    if(!sci && SPICE_TEXT_EXT.includes(ext) && file.size<=MAX_TEXT_BYTES) {
+      const text=await file.text(); sci=spiceTextScience(text,file);
+      if(sci) { addHeading("SPICE text kernel","Variables from the \\begindata sections. Export them as CSV, Excel or JSON. Use the NAIF SPICE toolkit to load the kernel for real geometry work."); addPre(text,"KERNEL TEXT"); currentPreview={type:"spice",text:text}; renderScienceSummary(sci); attachScience(sci); return true; }
+    }
+    if(!sci && [".pkt",".tlm",".bin",".raw",".dat",".ccsds"].includes(ext)) { sci=await ccsdsScience(file); title="CCSDS space packets"; note="Primary headers of every packet: APID, sequence count and length. The packet data field is shown as hex (first 64 bytes); decoding it needs the mission's packet definitions."; }
+    if(!sci) return false;
+    addHeading(title,note);
+    metaStrip([["FORMAT",sci.format],["CONTENTS",String(sci.items.length)],["SIZE",formatBytes(file.size)]]);
+    renderScienceSummary(sci);
+    if(sci.headerText) addPre(sci.headerText.slice(0,200000),"LABEL / HEADER");
+    attachScience(sci);
+    currentPreview={type:sci.format.split(" ")[0].toLowerCase(),text:sci.headerText||window.SpaceConvert.toJSON(sci.metadata)};
+    return true;
+  }
   async function renderFile(file) {
     if(!file) return;
     clearStage();activeFile=file;activeFormatRecord=null;
     activeFormatRecord=await findFormatRecord(file);
     noteFile(file,activeFormatRecord ? activeFormatRecord.name : "Detecting format…");
     setTargets([{value:"report-json",label:"Export file report → JSON"},{value:"zip",label:"Create ZIP archive"}]);
-    $("#viewerSheet").classList.add("hidden");$("#viewerSheet").replaceChildren();
+    $("#viewerSheet").classList.add("hidden");$("#viewerSheet").replaceChildren();hideScienceSelect();
     status(file.isRangeSource ? "Preparing a byte-range preview from the remote source. The full file is not downloaded." : "Reading "+file.name+" locally. No upload is performed.");
     const ext=extOf(file);
     try {
       let kind="binary";
       if(ext===".pdf" || file.type==="application/pdf") {
         kind="pdf";setTargets(targetsFor(file,kind));await renderPdf(file);
+      } else if(await renderSpaceReader(file,ext)) {
+        kind=currentPreview.type||"science";
       } else if([".png",".jpg",".jpeg",".webp",".gif",".bmp",".avif",".svg",".ico"].includes(ext) || (file.type&&file.type.startsWith("image/")&&![".jp2",".jpeg2000"].includes(ext))) {
         kind="image";setTargets(targetsFor(file,kind));await renderImage(file,kind);
       } else if([".tif",".tiff",".cog",".geotiff"].includes(ext)) {
@@ -1897,6 +2020,7 @@
         kind="geojson";setTargets(targetsFor(file,kind));await renderKmlOrGpx(file);
       } else if([".xml",".gml",".lbl.xml",".votable.xml",".votable",".vot",".pvl"].includes(ext)) {
         kind="xml";setTargets(targetsFor(file,kind));await renderXml(file);
+        try { const doc=new DOMParser().parseFromString(currentPreview.text||"","application/xml"); if(doc.documentElement && /VOTABLE/i.test(doc.documentElement.localName||"")) { const sci=votableScience(doc,file); if(sci){attachScience(sci);renderScienceSummary(sci,{title:"VOTable tables",note:"Tables in this VOTable. Pick one on the left to export it."});} } } catch(_) {}
       } else if(ext===".tar" || ext===".tar.gz" || /\.tgz$/i.test(file.name)) {
         kind="tar";await renderTarFile(file);
       } else if([".zip",".kmz",".zarr.zip"].includes(ext) || ext===".gz" || ext===".bz2" || /\.gz$/i.test(file.name)) {
@@ -1915,6 +2039,8 @@
         kind="mesh3d";setTargets(targetsFor(file,kind));await renderMesh3D(file,ext);
       } else if([".glb",".gltf"].includes(ext)) {
         kind="model";await renderModel(file);setTargets([{value:"report-json",label:"Export file report → JSON"},{value:"zip",label:"Create ZIP archive"}]);
+      } else if(await renderSpecialScience(file,ext)) {
+        kind=currentPreview.type||"science";
       } else if(supportedTextExt(ext)) {
         kind="text";const text=await file.slice(0,MAX_TEXT_BYTES).text();
         addHeading("Text / source viewer","Shown as text, never executed as HTML or script.");
@@ -1933,9 +2059,14 @@
         currentPreview={type:"binary",bytes:bytes};
         setTargets([{value:"report-json",label:"Export file report → JSON"},{value:"zip",label:"Create ZIP archive"}]);
       }
+      if(activeScience) {
+        refreshScienceUI();
+        if(!currentPreview.canvas) { try { await renderSciencePreview(selectedScienceItem()); } catch(err) { addNotice("Preview image could not be drawn: "+err.message,"warn"); } }
+      }
       renderRegistryContext(activeFormatRecord);
       noteFile(file,(currentPreview.type||kind).toUpperCase()+" VIEW"+(activeFormatRecord ? " · "+activeFormatRecord.name : ""));
-      status("Loaded "+file.name+". Preview and supported conversions run in this browser session.","success");
+      if(currentPreview.text || (currentPreview.rows && currentPreview.rows.length)) $("#viewerCopy").disabled=false;
+      if(currentPreview.type!=="pds4-label") status("Loaded "+file.name+". Preview and conversions run in this browser tab.","success");
     } catch(err) {
       addHeading("Viewer could not fully decode this file","The file remains local; try the matching official reader from the Format Atlas.");
       const bytes=await readHead(file,256).catch(()=>new Uint8Array());
@@ -1945,6 +2076,7 @@
       renderRegistryContext(activeFormatRecord);
       noteFile(file,"BASIC BYTE VIEW"+(activeFormatRecord ? " · "+activeFormatRecord.name : ""));
       setTargets([{value:"report-json",label:"Export file report → JSON"},{value:"zip",label:"Create ZIP archive"}]);
+      if(activeScience) refreshScienceUI(); else hideScienceSelect();
       status("Specialized reader unavailable; showing a safe byte preview instead.","error");
     }
   }
@@ -2016,12 +2148,894 @@
     if(value.some((x)=>!x || typeof x!=="object" || Array.isArray(x))) throw new Error("CSV export needs an array of objects, such as [{\"time\":\"…\",\"value\":42}].");
     return value;
   }
+  /* ===================== Science data model for conversions =====================
+     Each reader below describes what a file holds as "items":
+       dataset: numeric (or text) array with a shape, read on demand → CSV, XLSX, JSON, PNG
+       table:   rows and named columns, read on demand → CSV, TSV, XLSX, JSON
+     plus a metadata object (headers / attributes) that exports as JSON. */
+  const MAX_SCIENCE_BYTES = 400 * 1024 * 1024;
+  const MAX_SCIENCE_VALUES = 60_000_000;
+  let activeScience = null;
+
+  function scienceItemLabel(item) {
+    if (item.kind === "table") return item.label + " · table" + (item.rowCount != null ? " · " + Number(item.rowCount).toLocaleString() + " rows" : "");
+    return item.label + " · " + (item.shape && item.shape.length ? item.shape.join(" × ") : "scalar") + (item.dtype ? " · " + item.dtype : "");
+  }
+  function attachScience(sci) {
+    if (!sci || (!sci.items || !sci.items.length) && !sci.metadata) return;
+    const items = (sci.items || []).filter(Boolean);
+    const preferred = items.find((item) => item.kind === "dataset" && item.shape && item.shape.length >= 2 && !item.isCoordinate)
+      || items.find((item) => item.kind === "table") || items.find((item) => !item.isCoordinate) || items[0];
+    activeScience = { items, metadata: sci.metadata || null, source: sci.source || (activeFile && activeFile.name) || "", format: sci.format || "", headerText: sci.headerText || "", selected: preferred ? preferred.id : "" };
+  }
+  function refreshScienceUI() {
+    const select = $("#viewerVariable"), label = $("#viewerVariableLabel");
+    if (!select) return;
+    select.replaceChildren();
+    if (!activeScience || !activeScience.items.length) { select.classList.add("hidden"); if (label) label.classList.add("hidden"); return; }
+    const groups = { dataset: [], table: [] };
+    activeScience.items.forEach((item) => groups[item.kind === "table" ? "table" : "dataset"].push(item));
+    [["dataset", "Arrays / variables"], ["table", "Tables"]].forEach(([key, name]) => {
+      if (!groups[key].length) return;
+      const group = document.createElement("optgroup"); group.label = name;
+      groups[key].forEach((item) => { const option = document.createElement("option"); option.value = item.id; option.textContent = scienceItemLabel(item); group.append(option); });
+      select.append(group);
+    });
+    select.value = activeScience.selected;
+    select.classList.remove("hidden"); if (label) label.classList.remove("hidden");
+    setTargets(scienceTargets());
+  }
+  function selectedScienceItem() {
+    if (!activeScience) return null;
+    return activeScience.items.find((item) => item.id === activeScience.selected) || null;
+  }
+  function scienceTargets() {
+    const item = selectedScienceItem(), out = [];
+    if (item && item.kind === "table") {
+      out.push({value:"sci-table-csv",label:"Table → CSV (Excel, Sheets, pandas)"},{value:"sci-table-xlsx",label:"Table → Excel workbook (XLSX)"},{value:"sci-table-json",label:"Table → JSON"},{value:"sci-table-tsv",label:"Table → TSV"});
+    } else if (item) {
+      const image = item.numeric !== false && item.shape && item.shape.length >= 2;
+      const planes = image ? item.shape.slice(0, -2).reduce((a, b) => a * b, 1) : 0;
+      if (image) {
+        const many = planes > 1 ? " · ZIP of " + Math.min(planes, window.SpaceConvert.LIMITS.pngPlanes) + " images" : "";
+        out.push({value:"sci-png-color",label:"Image → PNG, colour map"+many},{value:"sci-png-gray",label:"Image → PNG, greyscale"+many},{value:"sci-png-16",label:"Image → 16-bit PNG, more detail"+many});
+      }
+      out.push({value:"sci-csv-long",label:"Values → CSV, one row per value"});
+      if (image) out.push({value:"sci-csv-grid",label:"Values → CSV grid, rows × columns"});
+      out.push({value:"sci-xlsx",label:"Values → Excel workbook (XLSX)"},{value:"sci-json",label:"Values → JSON"});
+    }
+    if (activeScience && activeScience.metadata) out.push({value:"sci-meta-json",label:"Headers & attributes → JSON"});
+    if (activeScience && activeScience.headerText) out.push({value:"sci-meta-txt",label:"Headers → TXT"});
+    if (activeScience && activeScience.items.length > 1) out.push({value:"sci-all-zip",label:"Everything → ZIP of CSV, PNG and JSON files"});
+    return out.concat(extraTargetsForKind());
+  }
+  function extraTargetsForKind() {
+    const keep = [];
+    if (currentPreview.type === "tiff" && currentPreview.canvas) keep.push({value:"png",label:"Preview as shown → PNG"});
+    keep.push({value:"report-json",label:"File report → JSON"},{value:"zip",label:"Original → ZIP archive"});
+    return keep;
+  }
+  const baseName = (file) => (file && file.name || "data").replace(/\.(fits|fit|fts)\.(gz|fz)$/i, "").replace(/\.zarr\.zip$/i, "").replace(/\.[^.]+$/, "");
+  const safePart = (s) => String(s || "data").replace(/^\/+/, "").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 80) || "data";
+
+  async function readScienceItem(item) {
+    if (item.kind === "table") {
+      const table = await item.read();
+      table.name = table.name || item.label;
+      return table;
+    }
+    const data = await item.read();
+    data.name = data.name || item.name || item.label;
+    data.dims = data.dims || item.dims;
+    data.dtype = data.dtype || item.dtype;
+    data.units = data.units == null ? item.units : data.units;
+    data.attrs = data.attrs || item.attrs;
+    if (!data.shape) data.shape = item.shape;
+    return data;
+  }
+  async function scienceExport(target) {
+    const SC = window.SpaceConvert;
+    if (!SC) throw new Error("The converter module did not load. Reload the page and try again.");
+    const file = activeFile, base = baseName(file), item = selectedScienceItem();
+    const meta = { source: file && file.name };
+    if (target === "sci-meta-json") {
+      return { blob: new Blob([SC.toJSON({ source: file.name, format: activeScience.format, exportedAt: new Date().toISOString(), metadata: activeScience.metadata, contents: activeScience.items.map((it) => ({ name: it.label, kind: it.kind, shape: it.shape, dimensions: it.dims, dtype: it.dtype, units: it.units, rows: it.rowCount, attributes: it.attrs })) })], { type: "application/json;charset=utf-8" }), name: base + ".metadata.json" };
+    }
+    if (target === "sci-meta-txt") return { blob: new Blob([activeScience.headerText], { type: "text/plain;charset=utf-8" }), name: base + ".headers.txt" };
+    if (target === "sci-all-zip") return exportEverything(base);
+    if (!item) throw new Error("Choose a variable or table first.");
+    const stem = base + (activeScience.items.length > 1 ? "_" + safePart(item.name || item.label) : "");
+    status("Reading " + (item.label || "data") + "…");
+    const data = await readScienceItem(item);
+    if (item.kind === "table") {
+      const extra = data.rows.length < (data.totalRows || 0) ? " (first " + data.rows.length.toLocaleString() + " of " + Number(data.totalRows).toLocaleString() + " rows)" : "";
+      if (target === "sci-table-csv") return { blob: SC.tableToDelimited(data, ","), name: stem + ".csv", note: data.rows.length.toLocaleString() + " rows" + extra };
+      if (target === "sci-table-tsv") return { blob: SC.tableToDelimited(data, "\t"), name: stem + ".tsv", note: data.rows.length.toLocaleString() + " rows" + extra };
+      if (target === "sci-table-json") return { blob: SC.tableToJson(data, meta), name: stem + ".json", note: data.rows.length.toLocaleString() + " rows" + extra };
+      if (target === "sci-table-xlsx") { await loadScript(LIB.sheet, () => !!window.XLSX); return { blob: SC.tableToXlsx(data, window.XLSX), name: stem + ".xlsx", note: data.rows.length.toLocaleString() + " rows" + extra }; }
+    }
+    const count = data.values.length.toLocaleString() + " values";
+    if (target === "sci-csv-long") return { blob: SC.datasetToCsv(data, {}), name: stem + ".csv", note: count };
+    if (target === "sci-csv-grid") return { blob: SC.datasetToCsv(data, { layout: "grid" }), name: stem + ".grid.csv", note: count };
+    if (target === "sci-json") return { blob: SC.datasetToJson(data, meta), name: stem + ".json", note: count };
+    if (target === "sci-xlsx") { await loadScript(LIB.sheet, () => !!window.XLSX); return { blob: SC.datasetToXlsx(data, window.XLSX), name: stem + ".xlsx", note: count }; }
+    if (target === "sci-png-color" || target === "sci-png-gray" || target === "sci-png-16") {
+      await loadScript(LIB.fflate, () => !!window.fflate);
+      const result = await SC.datasetToPng(data, { fflate: window.fflate, colormap: target === "sci-png-color" ? "viridis" : null, kind: target === "sci-png-16" ? "gray16" : "rgba", flipY: !!item.flipY, source: file.name });
+      const shape = data.shape, w = shape[shape.length - 1], h = shape[shape.length - 2];
+      const note = w + " × " + h + " px" + (result.zipped ? ", " + result.planes + " images" : "") + ", display range " + niceNumber(result.range.low) + " to " + niceNumber(result.range.high) + (data.units ? " " + data.units : "") + (result.truncated ? ". Only the first " + result.planes + " planes were included" : "");
+      return { blob: result.blob, name: stem + (target === "sci-png-16" ? ".16bit" : target === "sci-png-gray" ? ".gray" : "") + (result.zipped ? ".png.zip" : ".png"), note };
+    }
+    throw new Error("This conversion is not available for the selected data.");
+  }
+  const niceNumber = (v) => Number.isFinite(v) ? (Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(3) : String(Number(v.toPrecision(5)))) : String(v);
+
+  async function exportEverything(base) {
+    const SC = window.SpaceConvert;
+    await loadScript(LIB.fflate, () => !!window.fflate);
+    const files = {}, skipped = [];
+    let budget = 40_000_000;
+    const put = async (name, blob) => { files[name] = new Uint8Array(await blob.arrayBuffer()); };
+    for (const item of activeScience.items) {
+      const stem = safePart(item.name || item.label);
+      try {
+        status("Packing " + item.label + "…");
+        if (item.kind === "table") {
+          const t = await readScienceItem(item);
+          await put(stem + ".csv", SC.tableToDelimited(t, ","));
+          continue;
+        }
+        const size = item.shape ? item.shape.reduce((a, b) => a * b, 1) : 0;
+        if (size > budget) { skipped.push(item.label + " (too large for one ZIP)"); continue; }
+        const data = await readScienceItem(item);
+        budget -= data.values.length;
+        await put(stem + ".csv", SC.datasetToCsv(data, {}));
+        if (item.numeric !== false && data.shape.length >= 2) {
+          const png = await SC.datasetToPng(data, { fflate: window.fflate, colormap: "viridis", kind: "rgba", flipY: !!item.flipY, source: activeFile.name });
+          await put(stem + (png.zipped ? ".png.zip" : ".png"), png.blob);
+        }
+      } catch (err) { skipped.push(item.label + " (" + ((err && err.message) || err) + ")"); }
+    }
+    const summary = { source: activeFile.name, format: activeScience.format, exportedAt: new Date().toISOString(), skipped, metadata: activeScience.metadata };
+    await put("metadata.json", new Blob([SC.toJSON(summary)]));
+    if (activeScience.headerText) await put("headers.txt", new Blob([activeScience.headerText]));
+    const zipped = window.fflate.zipSync(files, { level: 6 });
+    return { blob: new Blob([zipped], { type: "application/zip" }), name: base + ".converted.zip", note: Object.keys(files).length + " files" + (skipped.length ? "; skipped " + skipped.join("; ") : "") };
+  }
+
+  /* ---------- shared helpers ---------- */
+  function flattenValues(value, out = []) {
+    if (Array.isArray(value)) { for (const v of value) flattenValues(v, out); }
+    else if (ArrayBuffer.isView(value) && !(value instanceof DataView)) { for (let i = 0; i < value.length; i++) out.push(value[i]); }
+    else out.push(value);
+    return out;
+  }
+  const scalarAttr = (v) => (ArrayBuffer.isView(v) || Array.isArray(v)) && v.length === 1 ? Number(v[0]) : (typeof v === "bigint" ? Number(v) : v);
+  /* CF conventions: scale_factor, add_offset, _FillValue, missing_value, valid_range. */
+  function unpackCF(values, attrs, typeName) {
+    const notes = [];
+    const scale = attrs.scale_factor != null ? Number(scalarAttr(attrs.scale_factor)) : 1;
+    const offset = attrs.add_offset != null ? Number(scalarAttr(attrs.add_offset)) : 0;
+    const fills = [attrs._FillValue, attrs.missing_value].filter((v) => v != null).flatMap((v) => (ArrayBuffer.isView(v) || Array.isArray(v)) ? Array.from(v, Number) : [Number(v)]).filter((v) => !Number.isNaN(v));
+    let validMin = attrs.valid_min != null ? Number(scalarAttr(attrs.valid_min)) : null, validMax = attrs.valid_max != null ? Number(scalarAttr(attrs.valid_max)) : null;
+    if (attrs.valid_range != null && (ArrayBuffer.isView(attrs.valid_range) || Array.isArray(attrs.valid_range)) && attrs.valid_range.length === 2) { validMin = Number(attrs.valid_range[0]); validMax = Number(attrs.valid_range[1]); }
+    const numeric = values.length === 0 || typeof values[0] === "number" || typeof values[0] === "bigint";
+    if (!numeric) return { values, notes, numeric: false };
+    const scaled = scale !== 1 || offset !== 0, hasFill = fills.length || validMin != null || validMax != null;
+    const isFloat32 = values instanceof Float32Array || typeName === "float" || typeName === "<f" || typeName === "f4";
+    if (!scaled && !hasFill) {
+      if (ArrayBuffer.isView(values)) return { values: typeof values[0] === "bigint" ? Float64Array.from(values, Number) : values, notes, numeric: true };
+      return { values: isFloat32 ? Float32Array.from(values) : Float64Array.from(values, Number), notes, numeric: true };
+    }
+    const out = (isFloat32 && !scaled) ? new Float32Array(values.length) : new Float64Array(values.length);
+    let fillCount = 0;
+    for (let i = 0; i < values.length; i++) {
+      const raw = Number(values[i]);
+      if (fills.includes(raw) || (validMin != null && raw < validMin) || (validMax != null && raw > validMax)) { out[i] = NaN; fillCount++; continue; }
+      out[i] = raw * scale + offset;
+    }
+    if (scaled) notes.push("Applied scale_factor " + scale + " and add_offset " + offset + " from the file, so values are in physical units.");
+    if (fillCount) notes.push(fillCount.toLocaleString() + " fill or out-of-range values were left empty.");
+    return { values: out, notes, numeric: true };
+  }
+  /* CF time: "days since 2024-01-01 00:00:00" → ISO dates (standard calendar only). */
+  function cfTimes(values, units, calendar) {
+    const m = /^\s*(seconds?|secs?|s|minutes?|mins?|hours?|hrs?|h|days?|d)\s+since\s+(-?\d{1,4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?)?\s*(Z|UTC|[+-]\d{1,2}(?::?\d{2})?)?\s*$/i.exec(String(units || ""));
+    if (!m) return null;
+    const cal = String(calendar || "standard").toLowerCase();
+    if (!["standard", "gregorian", "proleptic_gregorian", ""].includes(cal)) return null;
+    const unit = m[1].toLowerCase(), factor = unit.startsWith("s") ? 1000 : unit.startsWith("m") ? 60000 : unit.startsWith("h") ? 3600000 : 86400000;
+    let base = Date.UTC(Number(m[2]), Number(m[3]) - 1, Number(m[4]), Number(m[5] || 0), Number(m[6] || 0), 0) + Number(m[7] || 0) * 1000;
+    if (m[8] && /^[+-]/.test(m[8])) { const tz = m[8].replace(":", ""), sign = tz[0] === "-" ? -1 : 1, hh = Number(tz.slice(1, 3)), mm = Number(tz.slice(3, 5) || 0); base -= sign * (hh * 60 + mm) * 60000; }
+    const out = new Array(values.length);
+    for (let i = 0; i < values.length; i++) { const v = Number(values[i]); const d = new Date(base + v * factor); out[i] = Number.isFinite(v) && !Number.isNaN(d.getTime()) ? d.toISOString().replace(".000Z", "Z") : ""; }
+    return out;
+  }
+  function coordinateValues(values, attrs) {
+    const times = attrs && attrs.units ? cfTimes(values, scalarText(attrs.units), scalarText(attrs.calendar)) : null;
+    if (times) return times;
+    return values instanceof Float32Array ? Array.from(values, (v) => Number(window.SpaceConvert.formatFloat32(v))) : Array.from(values, (v) => typeof v === "bigint" ? Number(v) : v);
+  }
+  const scalarText = (v) => v == null ? "" : (ArrayBuffer.isView(v) || Array.isArray(v)) ? (v.length === 1 ? String(v[0]) : Array.from(v).join(",")) : String(v);
+  function guardSize(elements, bytesPerValue, what) {
+    if (!Number.isFinite(elements) || elements > MAX_SCIENCE_VALUES || elements * (bytesPerValue || 8) > MAX_SCIENCE_BYTES) throw new Error((what || "This dataset") + " has " + Number(elements).toLocaleString() + " values, more than a browser tab can convert safely. Use the official tool for the full array.");
+  }
+
+  /* ---------- NetCDF classic (netcdfjs) ---------- */
+  function netcdfScience(reader) {
+    const dims = reader.dimensions || [], rec = reader.recordDimension || {};
+    const dimLen = (i) => (rec && rec.id === i) ? Number(rec.length || 0) : Number(dims[i] && dims[i].size || 0);
+    const attrsOf = (v) => Object.fromEntries((v.attributes || []).map((a) => [a.name, a.value]));
+    const byName = new Map((reader.variables || []).map((v) => [v.name, v]));
+    const coordCache = new Map();
+    const coordFor = (name) => {
+      if (coordCache.has(name)) return coordCache.get(name);
+      let out = null;
+      const v = byName.get(name);
+      if (v && (v.dimensions || []).length === 1 && v.type !== "char") {
+        try { const raw = flattenValues(reader.getDataVariable(name)); out = coordinateValues(unpackCF(v.type === "float" ? Float32Array.from(raw) : raw, attrsOf(v), v.type).values, attrsOf(v)); } catch (_) { out = null; }
+      }
+      coordCache.set(name, out);
+      return out;
+    };
+    const items = (reader.variables || []).map((v) => {
+      const dimIdx = v.dimensions || [], names = dimIdx.map((i) => dims[i] ? dims[i].name : "dim" + i), attrs = attrsOf(v);
+      let shape = dimIdx.map(dimLen), dimNames = names;
+      const isChar = v.type === "char";
+      if (isChar && shape.length) { shape = shape.slice(0, -1); dimNames = names.slice(0, -1); }
+      const isCoordinate = dimIdx.length === 1 && names[0] === v.name;
+      return {
+        kind: "dataset", id: "nc:" + v.name, name: v.name, label: v.name + (attrs.long_name ? " (" + scalarText(attrs.long_name) + ")" : ""), shape, dims: dimNames, dtype: v.type, units: attrs.units != null ? scalarText(attrs.units) : "", attrs, numeric: !isChar, isCoordinate,
+        read: async () => {
+          const elements = shape.reduce((a, b) => a * b, 1);
+          guardSize(elements, 8, v.name);
+          let raw = reader.getDataVariable(v.name);
+          if (isChar) {
+            const width = dimLen(dimIdx[dimIdx.length - 1]) || 1;
+            const text = typeof raw === "string" ? raw : flattenValues(raw).map((c) => typeof c === "number" ? String.fromCharCode(c) : String(c ?? "")).join("");
+            const strings = [];
+            for (let i = 0; i < Math.max(1, elements); i++) strings.push(text.slice(i * width, (i + 1) * width).replace(/\0+$/g, "").trimEnd());
+            return { values: shape.length ? strings : [text.replace(/\0+$/g, "")], shape: shape.length ? shape : [1], dims: shape.length ? dimNames : ["index"], coords: dimNames.map((n) => coordFor(n)) };
+          }
+          raw = flattenValues(raw);
+          const typed = v.type === "float" ? Float32Array.from(raw) : v.type === "double" ? Float64Array.from(raw) : raw;
+          const unpacked = unpackCF(typed, attrs, v.type);
+          return { values: unpacked.values, shape: shape.length ? shape : [unpacked.values.length], dims: shape.length ? dimNames : ["index"], coords: dimNames.map((n) => n === v.name ? null : coordFor(n)), notes: unpacked.notes };
+        }
+      };
+    });
+    return { items, format: "NetCDF " + (reader.version || "classic"), metadata: { dimensions: dims.map((d, i) => ({ name: d.name, length: dimLen(i), unlimited: rec && rec.id === i })), globalAttributes: Object.fromEntries((reader.globalAttributes || []).map((a) => [a.name, a.value])), variables: (reader.variables || []).map((v) => ({ name: v.name, type: v.type, dimensions: (v.dimensions || []).map((i) => dims[i] && dims[i].name), attributes: attrsOf(v) })) } };
+  }
+
+  /* ---------- HDF5 / NetCDF-4 (h5wasm) ---------- */
+  function h5Attrs(node) {
+    const out = {};
+    let attrs = {};
+    try { attrs = node.attrs || {}; } catch (_) { return out; }
+    for (const key of Object.keys(attrs)) {
+      if (key === "DIMENSION_LIST" || key === "REFERENCE_LIST") continue;
+      try { const value = attrs[key].value; out[key] = (ArrayBuffer.isView(value) && value.length === 1) ? value[0] : value; } catch (_) { out[key] = "(unreadable attribute)"; }
+    }
+    return out;
+  }
+  function h5Science(handle) {
+    const nodes = [], seen = new Set();
+    const walk = (group, path, depth) => {
+      if (depth > 12 || nodes.length > 2000) return;
+      let keys = [];
+      try { keys = group.keys(); } catch (_) { return; }
+      for (const key of keys) {
+        const full = (path === "/" ? "" : path) + "/" + key;
+        if (seen.has(full)) continue; seen.add(full);
+        let child; try { child = handle.get(full); } catch (_) { continue; }
+        if (!child) continue;
+        const type = child.type || (typeof child.keys === "function" ? "Group" : "Dataset");
+        if (type === "Group" || (typeof child.keys === "function" && !child.shape)) { nodes.push({ path: full, group: true, attrs: h5Attrs(child) }); walk(child, full, depth + 1); }
+        else if (child.shape !== undefined) nodes.push({ path: full, dataset: child, attrs: h5Attrs(child) });
+      }
+    };
+    walk(handle, "/", 0);
+    const datasets = nodes.filter((n) => n.dataset);
+    const dimById = new Map();
+    datasets.forEach((n) => { if (n.attrs.CLASS === "DIMENSION_SCALE" && n.attrs._Netcdf4Dimid != null) dimById.set(Number(scalarAttr(n.attrs._Netcdf4Dimid)), n); });
+    const scales = datasets.filter((n) => n.attrs.CLASS === "DIMENSION_SCALE");
+    const isPhony = (n) => /not a netCDF variable/i.test(scalarText(n.attrs.NAME));
+    const nameOf = (n) => n.path.split("/").pop();
+    const coordCache = new Map();
+    const readRaw = (ds) => { const v = ds.value; return v; };
+    const coordFrom = (n) => {
+      if (!n || isPhony(n)) return null;
+      if (coordCache.has(n.path)) return coordCache.get(n.path);
+      let out = null;
+      try { const raw = readRaw(n.dataset); if (raw && raw.length != null && typeof raw !== "string") out = coordinateValues(unpackCF(raw, n.attrs, n.dataset.dtype).values, n.attrs); } catch (_) {}
+      coordCache.set(n.path, out); return out;
+    };
+    const items = [];
+    datasets.forEach((n) => {
+      const ds = n.dataset, shape = Array.from(ds.shape || [], Number), dtype = ds.dtype;
+      const compound = dtype && typeof dtype === "object" && dtype.compound_type;
+      const dtypeText = typeof dtype === "string" ? dtype : compound ? "compound" : JSON.stringify(dtype);
+      if (compound) {
+        const fields = (dtype.compound_type.members || []).map((m) => m.name);
+        items.push({ kind: "table", id: "h5:" + n.path, name: nameOf(n), label: n.path, rowCount: shape.reduce((a, b) => a * b, 1), attrs: n.attrs, read: async () => {
+          guardSize(shape.reduce((a, b) => a * b, 1) * fields.length, 8, n.path);
+          const raw = ds.value || [];
+          const rows = Array.from(raw, (rec) => Object.fromEntries(fields.map((f, i) => [f, Array.isArray(rec) ? rec[i] : rec && rec[f]])));
+          return { fields, rows, totalRows: rows.length };
+        } });
+        return;
+      }
+      let dimNames = shape.map((_, i) => "dim_" + i), coordNodes = shape.map(() => null);
+      if (n.attrs._Netcdf4Coordinates != null) {
+        const ids = (ArrayBuffer.isView(n.attrs._Netcdf4Coordinates) || Array.isArray(n.attrs._Netcdf4Coordinates)) ? Array.from(n.attrs._Netcdf4Coordinates, Number) : String(n.attrs._Netcdf4Coordinates).split(",").map(Number);
+        if (ids.length === shape.length) ids.forEach((id, i) => { const s = dimById.get(id); if (s) { dimNames[i] = nameOf(s); coordNodes[i] = s; } });
+      } else if (n.attrs.CLASS === "DIMENSION_SCALE" && shape.length === 1) {
+        dimNames = [nameOf(n)];
+      } else {
+        shape.forEach((len, i) => { const match = scales.filter((s) => s !== n && Number((s.dataset.shape || [])[0]) === len && (s.dataset.shape || []).length === 1); if (match.length === 1) { dimNames[i] = nameOf(match[0]); coordNodes[i] = match[0]; } });
+      }
+      if (isPhony(n)) return;
+      const isText = dtype === "S" || /^\|?S|^\|?U|^str/i.test(dtypeText) || (dtype && typeof dtype === "object" && (dtype.string_type || dtype.vlen_type));
+      items.push({
+        kind: "dataset", id: "h5:" + n.path, name: nameOf(n), label: n.path, shape, dims: dimNames, dtype: dtypeText, units: n.attrs.units != null ? scalarText(n.attrs.units) : "", attrs: n.attrs, numeric: !isText,
+        isCoordinate: n.attrs.CLASS === "DIMENSION_SCALE",
+        read: async () => {
+          const elements = shape.reduce((a, b) => a * b, 1);
+          guardSize(elements, 8, n.path);
+          let raw = ds.value;
+          if (raw == null) throw new Error("This dataset could not be read. It may use a compression filter this browser reader does not include.");
+          if (typeof raw === "string" || typeof raw === "number" || typeof raw === "bigint") raw = [raw];
+          if (!ArrayBuffer.isView(raw)) raw = flattenValues(raw);
+          if (raw.length && typeof raw[0] === "string") return { values: raw, shape: shape.length ? shape : [raw.length], dims: shape.length ? dimNames : ["index"] };
+          const unpacked = unpackCF(raw, n.attrs, dtypeText);
+          return { values: unpacked.values, shape: shape.length ? shape : [unpacked.values.length], dims: shape.length ? dimNames : ["index"], coords: coordNodes.map((c) => c && c !== n ? coordFrom(c) : null), notes: unpacked.notes };
+        }
+      });
+    });
+    const isNetcdf4 = datasets.some((n) => n.attrs._Netcdf4Dimid != null || n.attrs._Netcdf4Coordinates != null);
+    return { items, format: isNetcdf4 ? "NetCDF-4 (HDF5)" : "HDF5", metadata: { rootAttributes: h5Attrs(handle), groups: nodes.filter((n) => n.group).map((n) => ({ path: n.path, attributes: n.attrs })), datasets: datasets.map((n) => ({ path: n.path, shape: Array.from(n.dataset.shape || []), dtype: n.dataset.dtype, attributes: n.attrs })) } };
+  }
+
+  /* ---------- FITS (own reader: images, binary and ASCII tables, all HDUs) ---------- */
+  function fitsAxisCoords(h, axis, length) {
+    const ctype = safeText(h["CTYPE" + axis]).trim();
+    if (!ctype || /-(TAN|SIN|ARC|STG|ZEA|AIT|CAR|MER|CEA|SFL|ZPN|TPV|TPN|NCP|GLS|PAR|MOL|CSC|QSC|TSC|HPX)(-SIP)?$/i.test(ctype)) return null;
+    const crval = Number(h["CRVAL" + axis]), crpix = Number(h["CRPIX" + axis] ?? 1), cdelt = Number(h["CDELT" + axis] ?? h["CD" + axis + "_" + axis]);
+    if (![crval, crpix, cdelt].every(Number.isFinite) || cdelt === 0) return null;
+    const out = new Array(length);
+    for (let i = 0; i < length; i++) out[i] = Number((crval + (i + 1 - crpix) * cdelt).toPrecision(12));
+    return out;
+  }
+  function decodeFitsImage(bytes, bitpix, count) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let out;
+    if (bitpix === 8) out = new Uint8Array(count);
+    else if (bitpix === 16) out = new Int16Array(count);
+    else if (bitpix === 32) out = new Int32Array(count);
+    else if (bitpix === 64) out = new Float64Array(count);
+    else if (bitpix === -32) out = new Float32Array(count);
+    else if (bitpix === -64) out = new Float64Array(count);
+    else throw new Error("Unsupported BITPIX " + bitpix + ".");
+    const size = Math.abs(bitpix) / 8;
+    for (let i = 0; i < count; i++) {
+      const o = i * size;
+      out[i] = bitpix === 8 ? view.getUint8(o) : bitpix === 16 ? view.getInt16(o, false) : bitpix === 32 ? view.getInt32(o, false) : bitpix === 64 ? Number(view.getBigInt64(o, false)) : bitpix === -32 ? view.getFloat32(o, false) : view.getFloat64(o, false);
+    }
+    return out;
+  }
+  function decodeFitsAsciiTable(h, bytes, rowCount) {
+    const width = Number(h.NAXIS1), n = Number(h.TFIELDS || 0), cols = [];
+    for (let i = 1; i <= n; i++) {
+      const form = safeText(h["TFORM" + i]).trim().toUpperCase(), m = /^([AIFED])(\d+)/.exec(form);
+      cols.push({ name: safeText(h["TTYPE" + i] || "COL_" + i).trim(), start: Number(h["TBCOL" + i]) - 1, width: m ? Number(m[2]) : 0, type: m ? m[1] : "A", scale: Number(h["TSCAL" + i] ?? 1), zero: Number(h["TZERO" + i] ?? 0), nul: h["TNULL" + i] != null ? safeText(h["TNULL" + i]).trim() : null });
+    }
+    const decoder = new TextDecoder("latin1"), rows = [];
+    for (let r = 0; r < rowCount; r++) {
+      const line = decoder.decode(bytes.subarray(r * width, (r + 1) * width)), row = {};
+      cols.forEach((c) => {
+        const raw = line.substr(c.start, c.width).trim();
+        if (c.type === "A") row[c.name] = raw;
+        else if (raw === "" || raw === c.nul) row[c.name] = null;
+        else { const v = Number(raw.replace(/D/i, "E")); row[c.name] = Number.isFinite(v) ? v * c.scale + c.zero : raw; }
+      });
+      rows.push(row);
+    }
+    return { fields: cols.map((c) => c.name), rows };
+  }
+  function fitsHeaderText(hdus) {
+    return hdus.map((hdu) => "=== HDU " + hdu.index + " · " + hdu.xtension + (hdu.headers.EXTNAME ? " · " + hdu.headers.EXTNAME : "") + " ===\n" + (hdu.headerBytes ? new TextDecoder("latin1").decode(hdu.headerBytes.subarray(0, hdu.headerLength || hdu.headerBytes.length)).match(/.{1,80}/g).filter((card) => card.trim()).join("\n") : hdu.headerCards.map((c) => c.card).join("\n"))).join("\n\n");
+  }
+  async function fitsScience(file) {
+    const hdus = await scanFitsHdus(file, 64);
+    hdus.forEach((hdu) => { hdu.headerLength = hdu.headerEnd - hdu.headerStart; });
+    const items = [];
+    hdus.forEach((hdu) => {
+      const h = hdu.headers, name = safeText(h.EXTNAME || (hdu.index === 0 ? "PRIMARY" : "HDU" + hdu.index)).trim(), label = "HDU " + hdu.index + " · " + name;
+      const naxis = Number(h.NAXIS || 0), bitpix = Number(h.BITPIX);
+      if (isFitsBinaryTable(hdu) || (safeText(h.XTENSION).trim().toUpperCase() === "TABLE" && Number(h.NAXIS1) > 0)) {
+        const rowsTotal = Number(h.NAXIS2 || 0), ascii = safeText(h.XTENSION).trim().toUpperCase() === "TABLE";
+        items.push({ kind: "table", id: "fits:" + hdu.index, name, label, rowCount: rowsTotal, attrs: h, read: async () => {
+          const rowBytes = Number(h.NAXIS1), rows = Math.min(rowsTotal, window.SpaceConvert.LIMITS.tableRows), length = rowBytes * rows;
+          if (length > MAX_SCIENCE_BYTES) throw new Error("This table is " + formatBytes(rowBytes * rowsTotal) + ", too large to convert in the browser. Use TOPCAT or astropy for the full table.");
+          const bytes = new Uint8Array(await file.slice(hdu.dataOffset, hdu.dataOffset + length).arrayBuffer());
+          if (bytes.length < length) throw new Error("The table data is shorter than its header says; the file may be cut off.");
+          const decoded = ascii ? decodeFitsAsciiTable(h, bytes, rows) : decodeFitsBinaryTable(hdu, bytes, rows);
+          if (!ascii) decoded.rows.forEach((row) => decoded.fields.forEach((f, i) => {
+            const scale = Number(h["TSCAL" + (i + 1)] ?? 1), zero = Number(h["TZERO" + (i + 1)] ?? 0), nul = h["TNULL" + (i + 1)];
+            const fix = (v) => { if (typeof v === "string" && /^-?\d+$/.test(v)) v = Number(v); if (typeof v !== "number") return v; if (nul != null && v === Number(nul)) return null; return (scale !== 1 || zero !== 0) ? v * scale + zero : v; };
+            row[f] = Array.isArray(row[f]) ? row[f].map(fix) : fix(row[f]);
+          }));
+          const units = decoded.fields.map((_, i) => safeText(h["TUNIT" + (i + 1)]).trim());
+          return { fields: decoded.fields, rows: decoded.rows, totalRows: rowsTotal, columns: decoded.fields.map((f, i) => ({ name: f, format: safeText(h["TFORM" + (i + 1)]).trim(), unit: units[i] || null })) };
+        } });
+        return;
+      }
+      if (naxis >= 1 && [8, 16, 32, 64, -32, -64].includes(bitpix) && h.ZIMAGE !== true) {
+        const axes = []; for (let i = 1; i <= naxis; i++) axes.push(Number(h["NAXIS" + i]));
+        if (!axes.every((a) => a > 0)) return;
+        const shape = axes.slice().reverse(), axisNames = { 1: "x", 2: "y", 3: "z" };
+        const dims = shape.map((_, i) => { const axis = naxis - i, ctype = safeText(h["CTYPE" + axis]).trim(); return ctype ? ctype.split("-")[0].toLowerCase() || axisNames[axis] || "axis" + axis : axisNames[axis] || "axis" + axis; });
+        items.push({ kind: "dataset", id: "fits:" + hdu.index, name, label, shape, dims, dtype: "BITPIX " + bitpix, units: safeText(h.BUNIT).trim(), attrs: h, flipY: true, read: async () => {
+          const count = shape.reduce((a, b) => a * b, 1), size = Math.abs(bitpix) / 8;
+          guardSize(count, size, label);
+          const bytes = new Uint8Array(await file.slice(hdu.dataOffset, hdu.dataOffset + count * size).arrayBuffer());
+          if (bytes.length < count * size) throw new Error("The image data is shorter than its header says; the file may be cut off.");
+          let values = decodeFitsImage(bytes, bitpix, count);
+          const bscale = Number(h.BSCALE ?? 1), bzero = Number(h.BZERO ?? 0), blank = h.BLANK != null ? Number(h.BLANK) : null, notes = [];
+          if (bscale !== 1 || bzero !== 0 || (blank != null && bitpix > 0)) {
+            const out = bitpix === -32 && bscale === 1 && bzero === 0 ? new Float32Array(count) : new Float64Array(count);
+            for (let i = 0; i < count; i++) { const v = values[i]; out[i] = (blank != null && bitpix > 0 && v === blank) ? NaN : v * bscale + bzero; }
+            values = out;
+            if (bscale !== 1 || bzero !== 0) notes.push("Applied BSCALE " + bscale + " and BZERO " + bzero + ".");
+          }
+          notes.push("FITS stores row 1 at the bottom. CSV and JSON keep the file order (y = 0 is the first row in the file); PNG images are flipped so north/up is at the top like in DS9.");
+          return { values, shape, dims, coords: shape.map((len, i) => fitsAxisCoords(h, naxis - i, len)), notes };
+        } });
+      }
+    });
+    const metadata = { hdus: hdus.map((hdu) => ({ index: hdu.index, type: hdu.xtension, extname: hdu.headers.EXTNAME || null, header: hdu.headers })) };
+    return { items, metadata, format: "FITS", headerText: fitsHeaderText(hdus) };
+  }
+
+  /* ---------- GeoTIFF bands ---------- */
+  async function geotiffScience(tiff, image, file) {
+    const width = image.getWidth(), height = image.getHeight(), bands = image.getSamplesPerPixel() || 1;
+    let origin = null, res = null, nodata = null, geoKeys = null;
+    try { origin = image.getOrigin(); res = image.getResolution(); } catch (_) {}
+    try { nodata = image.getGDALNoData(); } catch (_) {}
+    try { geoKeys = image.getGeoKeys(); } catch (_) {}
+    const projected = geoKeys && geoKeys.GTModelTypeGeoKey === 1, geographic = geoKeys && geoKeys.GTModelTypeGeoKey === 2;
+    const xName = geographic ? "lon" : projected ? "x" : "column", yName = geographic ? "lat" : projected ? "y" : "row";
+    const coords = () => {
+      if (!origin || !res) return [null, null];
+      const xs = new Array(width), ys = new Array(height);
+      for (let i = 0; i < width; i++) xs[i] = Number((origin[0] + (i + 0.5) * res[0]).toPrecision(12));
+      for (let j = 0; j < height; j++) ys[j] = Number((origin[1] + (j + 0.5) * res[1]).toPrecision(12));
+      return [ys, xs];
+    };
+    const items = [];
+    for (let b = 0; b < bands; b++) {
+      items.push({ kind: "dataset", id: "tif:" + b, name: "band" + (b + 1), label: "Band " + (b + 1), shape: [height, width], dims: [yName, xName], dtype: "", units: "", attrs: { nodata }, read: async () => {
+        guardSize(width * height, 8, "Band " + (b + 1));
+        const rasters = await image.readRasters({ samples: [b] });
+        let values = rasters[0], notes = [];
+        if (nodata != null && Number.isFinite(Number(nodata))) {
+          const nd = Number(nodata), out = values instanceof Float32Array ? new Float32Array(values.length) : new Float64Array(values.length); let n = 0;
+          for (let i = 0; i < values.length; i++) { if (values[i] === nd) { out[i] = NaN; n++; } else out[i] = values[i]; }
+          values = out; if (n) notes.push(n.toLocaleString() + " no-data pixels were left empty.");
+        }
+        if (origin && res) notes.push("Coordinates are pixel centres from the file's geotransform.");
+        return { values, shape: [height, width], dims: [yName, xName], coords: coords(), notes };
+      } });
+    }
+    let fileDirectory = {};
+    try { const fd = image.fileDirectory || {}; Object.keys(fd).forEach((k) => { const v = fd[k]; if (!(ArrayBuffer.isView(v) && v.length > 64) && !(Array.isArray(v) && v.length > 64)) fileDirectory[k] = v; }); } catch (_) {}
+    return { items, format: "GeoTIFF", metadata: { width, height, bands, origin, resolution: res, nodata, geoKeys, tiffTags: fileDirectory, images: await tiff.getImageCount().catch(() => 1) } };
+  }
+
+  /* ---------- Parquet and Arrow: every row, not just the preview ---------- */
+  function parquetScience(file, metadata, fields) {
+    const total = Number(metadata.num_rows || 0);
+    return { format: "Apache Parquet", metadata: { rows: total, columns: fields, createdBy: metadata.created_by || null, keyValueMetadata: metadata.key_value_metadata || null }, items: [{ kind: "table", id: "pq", name: baseName(file), label: "All rows", rowCount: total, read: async () => {
+      const module = await importModule(MODULES.parquet), buffer = await file.arrayBuffer();
+      const asyncBuffer = { byteLength: buffer.byteLength, slice: (s, e) => buffer.slice(s, e) };
+      const rowEnd = Math.min(total, window.SpaceConvert.LIMITS.tableRows);
+      const rows = await parquetRows(module, { file: asyncBuffer, rowStart: 0, rowEnd });
+      const allFields = Array.from(new Set(rows.slice(0, 1000).flatMap((r) => Object.keys(r))));
+      return { fields: allFields.length ? allFields : fields, rows, totalRows: total };
+    } }] };
+  }
+  function arrowIsTime(field) { return /^(Timestamp|Date)/i.test(String(field && field.type)); }
+  function arrowCell(value, isTime) {
+    if ((typeof value === "number" || typeof value === "bigint") && isTime) { const d = new Date(Number(value)); return Number.isNaN(d.getTime()) ? value : d.toISOString(); }
+    if (value && typeof value === "object" && typeof value.toJSON === "function" && !(value instanceof Date)) return value.toJSON();
+    return value === undefined ? null : value;
+  }
+  function arrowScience(file, table) {
+    const fields = (table.schema.fields || []).map((f) => f.name), total = Number(table.numRows || 0), times = (table.schema.fields || []).map(arrowIsTime);
+    return { format: "Apache Arrow / Feather", metadata: { rows: total, schema: (table.schema.fields || []).map((f) => ({ name: f.name, type: String(f.type), nullable: f.nullable })) }, items: [{ kind: "table", id: "arrow", name: baseName(file), label: "All rows", rowCount: total, read: async () => {
+      const n = Math.min(total, window.SpaceConvert.LIMITS.tableRows), cols = fields.map((f) => table.getChild(f)), rows = new Array(n);
+      for (let i = 0; i < n; i++) { const row = {}; fields.forEach((f, j) => { row[f] = arrowCell(cols[j] ? cols[j].get(i) : null, times[j]); }); rows[i] = row; }
+      return { fields, rows, totalRows: total };
+    } }] };
+  }
+
+  /* ---------- Zarr: every array in the store ---------- */
+  async function zarrScience(zarr, store, arrays) {
+    const items = [], opened = new Map();
+    const open = async (path) => { if (!opened.has(path)) opened.set(path, await zarr.open(zarr.root(store).resolve(path ? "/" + path : "/"), { kind: "array" })); return opened.get(path); };
+    const names = new Map(arrays.map((a) => [a.path.split("/").pop(), a]));
+    for (const a of arrays) {
+      let arr; try { arr = await open(a.path); } catch (_) { continue; }
+      const shape = Array.from(arr.shape || [], Number), attrs = arr.attrs || a.metadata.attributes || {};
+      const dims = Array.isArray(attrs._ARRAY_DIMENSIONS) && attrs._ARRAY_DIMENSIONS.length === shape.length ? attrs._ARRAY_DIMENSIONS.map(String) : (Array.isArray(a.metadata.dimension_names) && a.metadata.dimension_names.length === shape.length ? a.metadata.dimension_names.map((d, i) => d || "dim_" + i) : shape.map((_, i) => "dim_" + i));
+      const leaf = a.path.split("/").pop() || "array";
+      items.push({ kind: "dataset", id: "zarr:" + a.path, name: leaf, label: a.path || "/", shape, dims, dtype: String(arr.dtype || ""), units: attrs.units ? scalarText(attrs.units) : "", attrs, isCoordinate: shape.length === 1 && dims[0] === leaf, numeric: !/string|str|unicode|U\d|S\d|object/i.test(String(arr.dtype || "")), read: async () => {
+        guardSize(shape.reduce((x, y) => x * y, 1), 8, a.path);
+        const chunk = await zarr.get(arr, shape.map(() => null));
+        let values = chunk.data; if (values && typeof values[0] === "bigint") values = Float64Array.from(values, Number);
+        const unpacked = unpackCF(values, attrs, String(arr.dtype));
+        const coords = await Promise.all(dims.map(async (d) => { const c = names.get(d); if (!c || c === a || d === leaf) return null; try { const ca = await open(c.path); if ((ca.shape || []).length !== 1) return null; const cv = await zarr.get(ca, [null]); return coordinateValues(cv.data, ca.attrs || {}); } catch (_) { return null; } }));
+        return { values: unpacked.values, shape: Array.from(chunk.shape || shape), dims, coords, notes: unpacked.notes };
+      } });
+    }
+    return { items, format: "Zarr", metadata: { arrays: arrays.map((a) => ({ path: a.path, metadata: a.metadata })) } };
+  }
+
+  /* ---------- PDS3 (embedded label), VICAR and ISIS cube rasters ---------- */
+  const PDS_TYPES = {
+    MSB_INTEGER: { signed: true, le: false }, SUN_INTEGER: { signed: true, le: false }, MAC_INTEGER: { signed: true, le: false }, INTEGER: { signed: true, le: false },
+    LSB_INTEGER: { signed: true, le: true }, PC_INTEGER: { signed: true, le: true }, VAX_INTEGER: { signed: true, le: true },
+    UNSIGNED_INTEGER: { signed: false, le: false }, MSB_UNSIGNED_INTEGER: { signed: false, le: false }, SUN_UNSIGNED_INTEGER: { signed: false, le: false }, MAC_UNSIGNED_INTEGER: { signed: false, le: false },
+    LSB_UNSIGNED_INTEGER: { signed: false, le: true }, PC_UNSIGNED_INTEGER: { signed: false, le: true }, VAX_UNSIGNED_INTEGER: { signed: false, le: true },
+    IEEE_REAL: { float: true, le: false }, FLOAT: { float: true, le: false }, REAL: { float: true, le: false }, SUN_REAL: { float: true, le: false }, MAC_REAL: { float: true, le: false }, PC_REAL: { float: true, le: true }
+  };
+  function readRaster(bytes, opts) {
+    const { lines, samples, bands, bits, signed, le, float, prefix = 0, suffix = 0, org = "BSQ" } = opts, size = bits / 8, count = lines * samples * bands;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const out = float ? (bits === 64 ? new Float64Array(count) : new Float32Array(count)) : bits === 8 ? (signed ? new Int8Array(count) : new Uint8Array(count)) : bits === 16 ? (signed ? new Int16Array(count) : new Uint16Array(count)) : (signed ? new Int32Array(count) : new Uint32Array(count));
+    const read = (o) => float ? (bits === 64 ? view.getFloat64(o, le) : view.getFloat32(o, le)) : bits === 8 ? (signed ? view.getInt8(o) : view.getUint8(o)) : bits === 16 ? (signed ? view.getInt16(o, le) : view.getUint16(o, le)) : (signed ? view.getInt32(o, le) : view.getUint32(o, le));
+    const recordBytes = prefix + samples * size * (org === "BIP" ? bands : 1) + suffix;
+    let o = 0;
+    for (let b = 0; b < (org === "BSQ" ? bands : 1); b++) for (let l = 0; l < lines; l++) {
+      if (org === "BIL") { for (let bb = 0; bb < bands; bb++) { o += prefix; for (let s = 0; s < samples; s++, o += size) out[(bb * lines + l) * samples + s] = read(o); o += suffix; } continue; }
+      o += prefix;
+      if (org === "BIP") { for (let s = 0; s < samples; s++) for (let bb = 0; bb < bands; bb++, o += size) out[(bb * lines + l) * samples + s] = read(o); }
+      else for (let s = 0; s < samples; s++, o += size) out[(b * lines + l) * samples + s] = read(o);
+      o += suffix;
+      if (o > bytes.length + recordBytes) throw new Error("Raster data is shorter than its label says.");
+    }
+    return out;
+  }
+  function parsePvl(text) {
+    const root = { _objects: [] }, stack = [root];
+    const lines = text.replace(/\r/g, "").split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      let line = lines[i].replace(/\/\*.*?\*\//g, "").trim();
+      if (!line) continue;
+      if (/^END$/i.test(line)) break;
+      let m = /^(OBJECT|GROUP)\s*=\s*(\S+)/i.exec(line);
+      if (m) { const node = { _type: m[1].toUpperCase(), _name: m[2].replace(/"/g, ""), _objects: [] }; stack[stack.length - 1]._objects.push(node); stack.push(node); continue; }
+      if (/^END_(OBJECT|GROUP)/i.test(line)) { if (stack.length > 1) stack.pop(); continue; }
+      m = /^\^?([A-Z0-9_:]+)\s*=\s*(.*)$/i.exec(line);
+      if (!m) continue;
+      let key = m[1].toUpperCase(), value = m[2].trim();
+      if (lines[i].trim().startsWith("^")) key = "^" + key;
+      const open = (s) => (s.match(/[({]/g) || []).length - (s.match(/[)}]/g) || []).length;
+      while ((open(value) > 0 || ((value.match(/"/g) || []).length % 2 === 1)) && i + 1 < lines.length) value += " " + lines[++i].trim();
+      stack[stack.length - 1][key] = value.replace(/^"|"$/g, "").trim();
+    }
+    return root;
+  }
+  const pvlNum = (v) => { const m = /-?\d+(\.\d+)?([eE][-+]?\d+)?/.exec(String(v || "")); return m ? Number(m[0]) : NaN; };
+  const findObject = (node, name) => { for (const o of node._objects || []) { if (o._name.toUpperCase() === name || o._name.toUpperCase().endsWith("_" + name)) return o; const deep = findObject(o, name); if (deep) return deep; } return null; };
+  function scaleRaster(values, scale, offset, nulls) {
+    if ((scale === 1 || !Number.isFinite(scale)) && (!offset || !Number.isFinite(offset)) && !nulls.length) return { values, notes: [] };
+    const out = new Float64Array(values.length);
+    for (let i = 0; i < values.length; i++) out[i] = nulls.includes(values[i]) ? NaN : values[i] * (Number.isFinite(scale) ? scale : 1) + (Number.isFinite(offset) ? offset : 0);
+    return { values: out, notes: scale !== 1 || offset ? ["Applied the label's scaling factor " + scale + " and offset " + (offset || 0) + "."] : [] };
+  }
+  function rasterItem(file, id, label, layout, attrs, notes) {
+    const { lines, samples, bands, start, bits } = layout;
+    const shape = bands > 1 ? [bands, lines, samples] : [lines, samples], dims = bands > 1 ? ["band", "line", "sample"] : ["line", "sample"];
+    return { kind: "dataset", id, name: label.toLowerCase().replace(/\W+/g, "_"), label, shape, dims, dtype: (layout.float ? "float" : (layout.signed ? "int" : "uint")) + bits, units: layout.units || "", attrs, read: async () => {
+      guardSize(lines * samples * bands, bits / 8, label);
+      const length = (layout.prefix + layout.suffix) * lines * (layout.org === "BIL" ? bands : layout.org === "BSQ" ? bands : 1) + lines * samples * bands * bits / 8;
+      const bytes = new Uint8Array(await file.slice(start, start + length).arrayBuffer());
+      if (bytes.length < lines * samples * bands * bits / 8) throw new Error("The image data is shorter than its label says; the file may be cut off or the label may point to another file.");
+      const raw = readRaster(bytes, layout);
+      const scaled = scaleRaster(raw, layout.scale ?? 1, layout.offset ?? 0, layout.nulls || []);
+      return { values: scaled.values, shape, dims, notes: (notes || []).concat(scaled.notes) };
+    } };
+  }
+  async function pds3Science(file) {
+    const head = new TextDecoder("latin1").decode(await readHead(file, Math.min(file.size, 2 * 1024 * 1024)));
+    if (!/^\s*(PDS_VERSION_ID|ODL_VERSION_ID|CCSD3ZF|RECORD_TYPE)/m.test(head.slice(0, 4000)) || !/\bEND\s*(\r?\n|$)/.test(head)) return null;
+    const labelText = head.slice(0, head.search(/\bEND\s*(\r?\n|$)/) + 3), label = parsePvl(labelText);
+    const recordBytes = pvlNum(label.RECORD_BYTES) || 1, items = [], notes = [];
+    for (const key of Object.keys(label).filter((k) => /^\^.*IMAGE$/.test(k))) {
+      const pointer = label[key], objName = key.slice(1), obj = findObject(label, objName) || findObject(label, "IMAGE");
+      if (!obj) continue;
+      if (/["(]/.test(pointer) && /\.[A-Z]{2,4}"/i.test(pointer)) { notes.push(objName + " is stored in a separate file (" + pointer.replace(/[()"]/g, "") + "). Open that data file with this label next to it in a ZIP is not supported yet; open the data file itself if it has an attached label."); continue; }
+      const startRaw = pvlNum(pointer), start = /<BYTES>/i.test(pointer) ? startRaw - 1 : (startRaw - 1) * recordBytes;
+      const type = PDS_TYPES[String(obj.SAMPLE_TYPE || "").replace(/"/g, "").trim().toUpperCase()] || null, bits = pvlNum(obj.SAMPLE_BITS);
+      if (!type || ![8, 16, 32, 64].includes(bits)) { notes.push(objName + " uses SAMPLE_TYPE " + obj.SAMPLE_TYPE + " / " + obj.SAMPLE_BITS + " bits, which this reader does not decode."); continue; }
+      const org = /LINE_INTERLEAVED/i.test(obj.BAND_STORAGE_TYPE || "") ? "BIL" : /SAMPLE_INTERLEAVED/i.test(obj.BAND_STORAGE_TYPE || "") ? "BIP" : "BSQ";
+      const nulls = ["NULL", "MISSING_CONSTANT", "INVALID_CONSTANT"].map((k) => obj[k]).filter((v) => v != null && /^-?\d/.test(String(v).trim())).map(Number);
+      const layout = { lines: pvlNum(obj.LINES), samples: pvlNum(obj.LINE_SAMPLES), bands: pvlNum(obj.BANDS) || 1, bits, ...type, signed: !!type.signed, start, prefix: pvlNum(obj.LINE_PREFIX_BYTES) || 0, suffix: pvlNum(obj.LINE_SUFFIX_BYTES) || 0, org, scale: Number.isFinite(pvlNum(obj.SCALING_FACTOR)) ? pvlNum(obj.SCALING_FACTOR) : 1, offset: Number.isFinite(pvlNum(obj.OFFSET)) ? pvlNum(obj.OFFSET) : 0, nulls, units: obj.UNIT ? String(obj.UNIT).replace(/"/g, "") : "" };
+      if (!(layout.lines > 0 && layout.samples > 0)) continue;
+      items.push(rasterItem(file, "pds:" + objName, objName.replace(/_/g, " "), layout, Object.fromEntries(Object.entries(obj).filter(([k]) => !k.startsWith("_"))), []));
+    }
+    const plainLabel = JSON.parse(JSON.stringify(label));
+    return { items, format: "PDS3", metadata: { label: plainLabel, notes }, headerText: labelText, notes };
+  }
+  async function vicarScience(file) {
+    const head = new TextDecoder("latin1").decode(await readHead(file, Math.min(file.size, 65536)));
+    const m = /^LBLSIZE\s*=\s*(\d+)/.exec(head);
+    if (!m) return null;
+    const lblsize = Number(m[1]), text = new TextDecoder("latin1").decode(await readHead(file, Math.min(file.size, lblsize))), get = (k) => { const r = new RegExp("(?:^|\\s)" + k + "\\s*=\\s*('[^']*'|\\S+)").exec(text); return r ? r[1].replace(/'/g, "") : null; };
+    const format = (get("FORMAT") || "BYTE").toUpperCase(), org = (get("ORG") || "BSQ").toUpperCase();
+    const nl = Number(get("NL")), ns = Number(get("NS")), nb = Number(get("NB") || 1), nbb = Number(get("NBB") || 0), nlb = Number(get("NLB") || 0), recsize = Number(get("RECSIZE") || 0);
+    const intLE = /LOW/.test(get("INTFMT") || "HIGH"), realLE = /RIEEE/.test(get("REALFMT") || "IEEE");
+    const types = { BYTE: { bits: 8, signed: false }, HALF: { bits: 16, signed: true }, WORD: { bits: 16, signed: true }, FULL: { bits: 32, signed: true }, LONG: { bits: 32, signed: true }, REAL: { bits: 32, float: true }, DOUB: { bits: 64, float: true } };
+    const t = types[format];
+    const items = [];
+    if (t && nl > 0 && ns > 0) {
+      const layout = { lines: nl, samples: ns, bands: nb, bits: t.bits, signed: !!t.signed, float: !!t.float, le: t.float ? realLE : intLE, start: lblsize + nlb * (recsize || 0), prefix: nbb, suffix: 0, org };
+      items.push(rasterItem(file, "vicar:image", "Image", layout, { FORMAT: format, ORG: org, NL: nl, NS: ns, NB: nb }, []));
+    }
+    const pairs = {}; text.replace(/([A-Z][A-Z0-9_]*)\s*=\s*('[^']*'|\([^)]*\)|\S+)/g, (_, k, v) => { if (!(k in pairs)) pairs[k] = v.replace(/^'|'$/g, ""); return ""; });
+    return { items, format: "VICAR", metadata: { label: pairs }, headerText: text.replace(/\0+$/, "").replace(/ {2,}(?=[A-Z])/g, "\n") };
+  }
+  async function isisScience(file) {
+    const head = new TextDecoder("latin1").decode(await readHead(file, Math.min(file.size, 1024 * 1024)));
+    if (!/Object\s*=\s*IsisCube/i.test(head)) return null;
+    const end = head.search(/\nEnd\s*(\r?\n|$)/), labelText = end > 0 ? head.slice(0, end + 4) : head, label = parsePvl(labelText.replace(/^End\s*$/gm, "END"));
+    const cube = findObject(label, "ISISCUBE") || label, core = findObject(cube, "CORE"), dims = core && findObject(core, "DIMENSIONS"), pixels = core && findObject(core, "PIXELS");
+    if (!core || !dims || !pixels) return { items: [], format: "ISIS cube", metadata: { label: JSON.parse(JSON.stringify(label)) }, headerText: labelText };
+    const type = String(pixels.TYPE || "").toUpperCase(), bits = type === "UNSIGNEDBYTE" ? 8 : type === "SIGNEDWORD" || type === "UNSIGNEDWORD" ? 16 : type === "REAL" || type === "SIGNEDINTEGER" ? 32 : 0;
+    const layout = { lines: pvlNum(dims.LINES), samples: pvlNum(dims.SAMPLES), bands: pvlNum(dims.BANDS) || 1, bits, signed: type.startsWith("SIGNED"), float: type === "REAL", le: !/MSB/i.test(pixels.BYTEORDER || "Lsb"), start: pvlNum(core.STARTBYTE) - 1, prefix: 0, suffix: 0, org: "BSQ", scale: pvlNum(pixels.MULTIPLIER) || 1, offset: pvlNum(pixels.BASE) || 0, nulls: [] };
+    const items = [];
+    if (/BANDSEQUENTIAL/i.test(core.FORMAT || "") && bits) {
+      const notes = [];
+      if (layout.float) notes.push("ISIS special pixel values (NULL, LIS, HIS and others) are kept as stored.");
+      items.push(rasterItem(file, "isis:core", "Core", layout, Object.fromEntries(Object.entries(pixels).filter(([k]) => !k.startsWith("_"))), notes));
+    }
+    return { items, format: "ISIS cube" + (/TILE/i.test(core.FORMAT || "") ? " (tiled storage: open a band-sequential export for pixel values)" : ""), metadata: { label: JSON.parse(JSON.stringify(label)) }, headerText: labelText };
+  }
+
+  /* ---------- Text science products: ICARTT, VOTable, SPICE text kernels ---------- */
+  function icarttScience(text, file) {
+    const lines = text.replace(/\r/g, "").split("\n"), first = /^\s*(\d+)\s*,\s*(\d+)/.exec(lines[0] || "");
+    if (!first) return null;
+    const headerLines = Number(first[1]);
+    if (!(headerLines > 5 && headerLines < lines.length)) return null;
+    const columns = lines[headerLines - 1].split(",").map((s) => s.trim());
+    const missing = (lines[11] || "").split(",").map((s) => Number(s.trim())).filter(Number.isFinite);
+    const rows = [];
+    for (let i = headerLines; i < lines.length; i++) {
+      if (!lines[i].trim()) continue;
+      const parts = lines[i].split(","), row = {};
+      columns.forEach((c, j) => { const v = Number(String(parts[j] ?? "").trim()); row[c] = Number.isFinite(v) ? (j > 0 && missing.includes(v) ? null : v) : String(parts[j] ?? "").trim(); });
+      rows.push(row);
+    }
+    return { format: "ICARTT", headerText: lines.slice(0, headerLines).join("\n"), metadata: { header: lines.slice(0, headerLines), missingValues: missing }, items: [{ kind: "table", id: "ict", name: baseName(file), label: "Measurements", rowCount: rows.length, read: async () => ({ fields: columns, rows, totalRows: rows.length }) }] };
+  }
+  function votableScience(doc, file) {
+    const tables = Array.from(doc.getElementsByTagNameNS("*", "TABLE"));
+    if (!tables.length) return null;
+    const items = tables.map((table, t) => {
+      const fieldsEl = Array.from(table.getElementsByTagNameNS("*", "FIELD"));
+      const fields = fieldsEl.map((f, i) => f.getAttribute("name") || f.getAttribute("ID") || "col" + (i + 1));
+      const types = fieldsEl.map((f) => (f.getAttribute("datatype") || "char").toLowerCase());
+      const trs = Array.from(table.getElementsByTagNameNS("*", "TR"));
+      return { kind: "table", id: "vot:" + t, name: table.getAttribute("name") || "table" + (t + 1), label: table.getAttribute("name") || "Table " + (t + 1), rowCount: trs.length, read: async () => {
+        if (!trs.length && table.getElementsByTagNameNS("*", "BINARY").length + table.getElementsByTagNameNS("*", "BINARY2").length + table.getElementsByTagNameNS("*", "FITS").length) throw new Error("This VOTable stores its rows in BINARY or FITS encoding. Use TOPCAT or astropy to convert it.");
+        const rows = trs.map((tr) => { const tds = Array.from(tr.getElementsByTagNameNS("*", "TD")), row = {}; fields.forEach((f, i) => { const raw = tds[i] ? tds[i].textContent.trim() : ""; row[f] = raw === "" ? null : /^(double|float|int|short|long|unsignedbyte)$/.test(types[i]) && Number.isFinite(Number(raw)) ? Number(raw) : raw; }); return row; });
+        return { fields, rows, totalRows: rows.length, columns: fieldsEl.map((f, i) => ({ name: fields[i], datatype: types[i], unit: f.getAttribute("unit"), ucd: f.getAttribute("ucd") })) };
+      } };
+    });
+    return { format: "VOTable", items, metadata: { tables: items.map((i) => i.label) } };
+  }
+  function spiceTextScience(text, file) {
+    if (!/\\begindata/i.test(text)) return null;
+    const vars = {}, blocks = text.split(/\\begindata/i).slice(1).map((b) => b.split(/\\begintext/i)[0]);
+    const data = blocks.join("\n").replace(/\r/g, "");
+    const re = /([A-Za-z0-9_\-+.]+)\s*(\+?=)\s*(\([\s\S]*?\)|'(?:[^']|'')*'|@?[^\s(]+)/g;
+    let m;
+    while ((m = re.exec(data))) {
+      const name = m[1], append = m[2] === "+=";
+      let raw = m[3].trim(), values;
+      if (raw.startsWith("(")) values = (raw.slice(1, -1).match(/'(?:[^']|'')*'|@[^\s,]+|[^\s,]+/g) || []);
+      else values = [raw];
+      values = values.map((v) => v.startsWith("'") ? v.slice(1, -1).replace(/''/g, "'") : v.startsWith("@") ? v : (Number.isFinite(Number(v.replace(/[dD]/, "E"))) ? Number(v.replace(/[dD]/, "E")) : v));
+      vars[name] = append && vars[name] ? [].concat(vars[name], values) : (values.length === 1 ? values[0] : values);
+    }
+    const names = Object.keys(vars);
+    if (!names.length) return null;
+    const rows = names.map((n) => ({ variable: n, count: Array.isArray(vars[n]) ? vars[n].length : 1, values: Array.isArray(vars[n]) ? vars[n].join(" ") : vars[n] }));
+    return { format: "SPICE text kernel", metadata: { variables: vars }, items: [{ kind: "table", id: "spice", name: baseName(file), label: "Kernel variables", rowCount: rows.length, read: async () => ({ fields: ["variable", "count", "values"], rows, totalRows: rows.length }) }] };
+  }
+
+  /* ---------- CCSDS space packets ---------- */
+  /* ---------- MATLAB Level-5 MAT-files (v5 to v7; v7.3 is HDF5) ---------- */
+  const MAT_READ = { 1: ["getInt8", Int8Array, 1], 2: ["getUint8", Uint8Array, 1], 3: ["getInt16", Int16Array, 2], 4: ["getUint16", Uint16Array, 2], 5: ["getInt32", Int32Array, 4], 6: ["getUint32", Uint32Array, 4], 7: ["getFloat32", Float32Array, 4], 9: ["getFloat64", Float64Array, 8], 12: ["getBigInt64", BigInt64Array, 8], 13: ["getBigUint64", BigUint64Array, 8], 16: ["getUint8", Uint8Array, 1], 17: ["getUint16", Uint16Array, 2], 18: ["getUint32", Uint32Array, 4] };
+  const MAT_CLASS = { 1: "cell", 2: "struct", 3: "object", 4: "char", 5: "sparse", 6: "double", 7: "single", 8: "int8", 9: "uint8", 10: "int16", 11: "uint16", 12: "int32", 13: "uint32", 14: "int64", 15: "uint64" };
+  const MAT_ARRAY = { 6: Float64Array, 7: Float32Array, 8: Int8Array, 9: Uint8Array, 10: Int16Array, 11: Uint16Array, 12: Int32Array, 13: Uint32Array };
+  function matElements(bytes, little, start, end) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = [];
+    let p = start;
+    while (p + 8 <= end) {
+      let type = dv.getUint32(p, little);
+      const small = type >>> 16;
+      if (small) { type &= 0xffff; out.push({ type, data: bytes.subarray(p + 4, p + 4 + small) }); p += 8; continue; }
+      const size = dv.getUint32(p + 4, little);
+      out.push({ type, data: bytes.subarray(p + 8, Math.min(end, p + 8 + size)) });
+      p += 8 + size;
+      if (type !== 15) p = start + ((p - start + 7) & ~7);
+    }
+    return out;
+  }
+  function matNumbers(el, little) {
+    const spec = MAT_READ[el && el.type];
+    if (!spec) throw new Error("Unsupported MAT-file data type " + (el && el.type) + ".");
+    const [getter, Ctor, size] = spec, n = Math.floor(el.data.length / size);
+    if (little) return new Ctor(el.data.slice(0, n * size).buffer);
+    const dv = new DataView(el.data.buffer, el.data.byteOffset, el.data.byteLength), out = new Ctor(n);
+    for (let i = 0; i < n; i++) out[i] = dv[getter](i * size, false);
+    return out;
+  }
+  function matToClass(values, cls, notes) {
+    if (cls === 14 || cls === 15) {
+      const out = new Float64Array(values.length); let lossy = false;
+      for (let i = 0; i < values.length; i++) { const v = Number(values[i]); if (!Number.isSafeInteger(v)) lossy = true; out[i] = v; }
+      if (lossy) notes.push("Some 64-bit integers are larger than 2^53 and were rounded.");
+      return out;
+    }
+    const Ctor = MAT_ARRAY[cls];
+    if (!Ctor || values instanceof Ctor) return values;
+    const out = new Ctor(values.length);
+    for (let i = 0; i < values.length; i++) out[i] = Number(values[i]);
+    return out;
+  }
+  function matRowMajor(values, dims) {
+    // MATLAB stores column-major (rows change fastest). Output shape is [extra dims (last first)..., rows, columns].
+    const n = values.length, nd = dims.length;
+    if (nd < 2) return values;
+    const out = new values.constructor(n), idx = new Array(nd).fill(0), rows = dims[0], cols = dims[1];
+    const outer = dims.slice(2).reverse();
+    for (let s = 0; s < n; s++) {
+      let page = 0;
+      for (let k = 0; k < outer.length; k++) page = page * outer[k] + idx[nd - 1 - k];
+      out[page * rows * cols + idx[0] * cols + idx[1]] = values[s];
+      for (let d = 0; d < nd; d++) { if (++idx[d] < dims[d]) break; idx[d] = 0; }
+    }
+    return out;
+  }
+  function matMatrix(el, little, items, skipped, forcedName, decoder) {
+    const subs = matElements(el.data, little, 0, el.data.length);
+    if (subs.length < 3) return;
+    const flags = matNumbers(subs[0], little), cls = Number(flags[0]) & 0xff, complex = !!(Number(flags[0]) & 0x800), logical = !!(Number(flags[0]) & 0x200);
+    const dims = Array.from(matNumbers(subs[1], little), Number);
+    const name = forcedName || decoder.decode(subs[2].data).replace(/\0+$/, "") || "unnamed";
+    const count = dims.reduce((a, b) => a * b, 1);
+    if (cls === 2) {
+      const width = Number(matNumbers(subs[3], little)[0]), raw = subs[4] ? subs[4].data : new Uint8Array(), fields = [];
+      for (let i = 0; i * width < raw.length; i++) fields.push(decoder.decode(raw.subarray(i * width, (i + 1) * width)).replace(/\0.*$/s, ""));
+      let k = 5;
+      for (let e = 0; e < count; e++) for (const f of fields) { const sub = subs[k++]; if (sub && sub.type === 14) matMatrix(sub, little, items, skipped, name + (count > 1 ? "(" + (e + 1) + ")" : "") + "." + f, decoder); }
+      return;
+    }
+    if (cls === 1) {
+      for (let e = 0; e < count; e++) { const sub = subs[3 + e]; if (sub && sub.type === 14) matMatrix(sub, little, items, skipped, name + "{" + (e + 1) + "}", decoder); }
+      return;
+    }
+    if (!MAT_CLASS[cls] || cls === 3 || cls === 5) { skipped.push(name + " (" + (MAT_CLASS[cls] || "class " + cls) + ")"); return; }
+    const label = name;
+    if (!subs[3]) return;
+    if (cls === 4) {
+      const codes = matNumbers(subs[3], little), rows = dims[0] || 0, cols = rows ? Math.floor(codes.length / rows) : 0, lines = [];
+      for (let r = 0; r < rows; r++) { let s = ""; for (let c = 0; c < cols; c++) s += String.fromCodePoint(Number(codes[r + c * rows]) || 32); lines.push(s.replace(/\s+$/, "")); }
+      items.push({ kind: "table", id: "mat:" + label, name: label, label: label + " · text", rowCount: lines.length, read: async () => ({ fields: ["text"], rows: lines.map((text) => ({ text })), totalRows: lines.length }) });
+      return;
+    }
+    const notes = [];
+    const parts = [[matToClass(matNumbers(subs[3], little), cls, notes), complex ? " (real part)" : ""]];
+    if (complex && subs[4]) parts.push([matToClass(matNumbers(subs[4], little), cls, notes), " (imaginary part)"]);
+    parts.forEach(([raw, suffix], partIndex) => {
+      if (raw.length < count) { skipped.push(label + suffix + " (data shorter than its size)"); return; }
+      let shape = dims.slice(), names;
+      if (shape.length === 2 && (shape[0] === 1 || shape[1] === 1)) { shape = [count]; names = ["index"]; }
+      else { names = dims.slice(2).map((_, i) => "dim" + (dims.length - i)).concat(["row", "column"]); shape = dims.slice(2).reverse().concat([dims[0], dims[1]]); }
+      const id = "mat:" + label + (partIndex ? ":imag" : "");
+      items.push({ kind: "dataset", id, name: label.replace(/[^\w.-]+/g, "_") + (partIndex ? "_imag" : complex ? "_real" : ""), label: label + suffix, shape, dims: names, dtype: MAT_CLASS[cls] + (logical ? " (logical)" : ""), units: "", attrs: { matlabClass: MAT_CLASS[cls], matlabSize: dims.join("×"), complex, logical }, read: async () => {
+        const values = shape.length > 1 ? matRowMajor(raw, dims) : raw;
+        return { values, shape, dims: names, coords: shape.map((len) => Array.from({ length: len }, (_, i) => i + 1)), notes: notes.concat(["Row and column numbers start at 1, as in MATLAB."]) };
+      } });
+    });
+  }
+  async function matScience(file) {
+    if (file.size > MAX_SCIENCE_BYTES) throw new Error("MAT-files over 400 MB are too large for this browser tab. Use MATLAB, Octave or scipy.io.loadmat.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.length < 136) return null;
+    const mark = String.fromCharCode(bytes[126], bytes[127]);
+    if (mark !== "IM" && mark !== "MI") return null;
+    const little = mark === "IM", decoder = new TextDecoder("utf-8"), items = [], skipped = [];
+    let top;
+    try { top = matElements(bytes, little, 128, bytes.length); } catch (_) { return null; }
+    for (const el of top) {
+      try {
+        if (el.type === 15) {
+          await loadScript(LIB.fflate, () => !!window.fflate);
+          const inner = window.fflate.unzlibSync(el.data);
+          for (const sub of matElements(inner, little, 0, inner.length)) if (sub.type === 14) matMatrix(sub, little, items, skipped, null, decoder);
+        } else if (el.type === 14) matMatrix(el, little, items, skipped, null, decoder);
+      } catch (err) { skipped.push("one variable could not be read (" + ((err && err.message) || err) + ")"); }
+    }
+    const header = decoder.decode(bytes.subarray(0, 116)).replace(/\0+$/, "").trim();
+    return { format: "MATLAB MAT-file", headerText: header, metadata: { header, variables: items.map((i) => ({ name: i.label, class: i.attrs ? i.attrs.matlabClass : "char", size: i.attrs ? i.attrs.matlabSize : null })), skipped }, items, skipped };
+  }
+
+  async function ccsdsScience(file) {
+    if (file.size < 7 || file.size > MAX_SCIENCE_BYTES) return null;
+    const bytes = new Uint8Array(await file.arrayBuffer()), packets = [];
+    let o = 0;
+    while (o + 6 <= bytes.length && packets.length < 2_000_000) {
+      const w0 = (bytes[o] << 8) | bytes[o + 1], w1 = (bytes[o + 2] << 8) | bytes[o + 3], len = ((bytes[o + 4] << 8) | bytes[o + 5]) + 1;
+      if ((w0 >> 13) !== 0 || o + 6 + len > bytes.length) break;
+      packets.push({ offset: o, version: w0 >> 13, type: (w0 >> 12) & 1 ? "TC" : "TM", secondaryHeader: !!((w0 >> 11) & 1), apid: w0 & 0x7ff, sequenceFlags: ["continuation", "first", "last", "standalone"][(w1 >> 14) & 3], sequenceCount: w1 & 0x3fff, dataLength: len });
+      o += 6 + len;
+    }
+    if (packets.length < 2 || o < bytes.length * 0.9) return null;
+    const apids = {}; packets.forEach((p) => { apids[p.apid] = (apids[p.apid] || 0) + 1; });
+    return { format: "CCSDS Space Packets", metadata: { packets: packets.length, bytesParsed: o, trailingBytes: bytes.length - o, packetsPerApid: apids }, items: [{ kind: "table", id: "ccsds", name: baseName(file), label: "Packet headers", rowCount: packets.length, read: async () => ({ fields: ["offset", "version", "type", "secondaryHeader", "apid", "sequenceFlags", "sequenceCount", "dataLength", "dataHex"], rows: packets.map((p) => Object.assign({}, p, { dataHex: Array.from(bytes.subarray(p.offset + 6, p.offset + 6 + Math.min(p.dataLength, 64)), (b) => b.toString(16).padStart(2, "0")).join("") + (p.dataLength > 64 ? "…" : "") })), totalRows: packets.length }) }] };
+  }
+
+  /* Show what was found in the viewer, so people see what they can convert. */
+  function renderScienceSummary(sci, heading) {
+    if (!sci) return;
+    const items = sci.items || [];
+    if (heading) { if (typeof heading === "string") addHeading(heading, ""); else addHeading(heading.title, heading.note); }
+    if (items.length) {
+      addTable(items.map((it) => [it.label, it.kind === "table" ? "Table" : "Array", it.kind === "table" ? (it.rowCount != null ? Number(it.rowCount).toLocaleString() + " rows" : "") : (it.shape || []).join(" × "), it.kind === "table" ? "" : (it.dims || []).join(", "), it.units || ""]), ["Name", "Kind", "Size", "Dimensions", "Units"], "Pick one under “Data to convert” on the left, then choose a file type.");
+    } else addNotice("No convertible arrays or tables were found in this file. Its headers can still be exported as JSON.", "warn");
+    (sci.notes || []).forEach((n) => addNotice(n, "warn"));
+  }
+
+  /* A quick colour preview of the selected 2-D dataset, drawn from the full array. */
+  async function renderSciencePreview(item, host) {
+    if (!item || item.kind === "table" || item.numeric === false || !item.shape || item.shape.length < 2) return;
+    const w = item.shape[item.shape.length - 1], h = item.shape[item.shape.length - 2];
+    if (w * h > 25_000_000) return;
+    const data = await readScienceItem(item);
+    const SC = window.SpaceConvert, range = SC.displayRange(data.values, 0, w * h);
+    if (range.empty) return;
+    const scale = Math.min(1, 1200 / w, 1200 / h), cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement("canvas"); canvas.width = cw; canvas.height = ch; canvas.className = "viewer-science-canvas";
+    const ctx = canvas.getContext && canvas.getContext("2d");
+    if (!ctx || !ctx.createImageData) return;
+    const full = SC.planeToRgba(data.values, w, h, 0, range, { colormap: "viridis", flipY: !!item.flipY }), img = ctx.createImageData(cw, ch);
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const sx = Math.min(w - 1, Math.floor(x / scale)), sy = Math.min(h - 1, Math.floor(y / scale)), s = (sy * w + sx) * 4, d = (y * cw + x) * 4; img.data[d] = full[s]; img.data[d + 1] = full[s + 1]; img.data[d + 2] = full[s + 2]; img.data[d + 3] = full[s + 3]; }
+    ctx.putImageData(img, 0, 0);
+    const frame = document.createElement("figure"); frame.className = "viewer-image-frame viewer-science-preview";
+    const cap = document.createElement("figcaption"); cap.textContent = item.label + " · " + w + " × " + h + (item.shape.length > 2 ? " · first plane" : "") + " · range " + niceNumber(range.low) + " to " + niceNumber(range.high) + (item.units ? " " + item.units : "");
+    frame.append(canvas, cap);
+    (host || stage()).append(frame);
+    return canvas;
+  }
+
   async function convertFile(target) {
     const file=activeFile;
     if(!file || !target) return;
     $("#viewerConvert").disabled=true; status("Preparing "+target+" locally…");
     try {
       let blob,name;
+      if(target.startsWith("sci-")) {
+        const result=await scienceExport(target);
+        downloadBlob(result.blob,result.name);
+        status("Created "+result.name+" ("+formatBytes(result.blob.size)+(result.note?", "+result.note:"")+"). The original file was not changed.","success");
+        return;
+      }
       if(target==="zip") {
         if(file.size>MAX_CONVERT_BYTES) throw new Error("ZIP packaging is limited to 100 MB in the browser.");
         await loadScript(LIB.fflate,()=>!!window.fflate);
@@ -2054,7 +3068,7 @@
           const content=await page.getTextContent();
           chunks.push("----- PAGE "+p+" -----\n"+content.items.map((item)=>item.str||"").join(" "));
         }
-        if(pdf.numPages>pageLimit)chunks.push("\n[TRUNCATED: only first 500 pages were extracted by the browser safety limit]");
+        if(pdf.numPages>pageLimit)chunks.push("\n[TRUNCATED: only the first "+pageLimit+" pages were extracted by the browser safety limit]");
         blob=new Blob([chunks.join("\n\n")],{type:"text/plain;charset=utf-8"});
         name=file.name.replace(/\.pdf$/i,"")+".txt";
       } else if (target === "mesh-stl" || target === "mesh-obj") {
@@ -2069,7 +3083,7 @@
         const rows=currentPreview.type==="fits"&&currentPreview.fitsRows?currentPreview.fitsRows:[];
         const fields=currentPreview.type==="fits"&&currentPreview.fitsFields?currentPreview.fitsFields:[];
         if(!rows.length||!fields.length)throw new Error("No parsed FITS table sample is available to export.");
-        const base=file.name.replace(/\\.[^.]+$/,"");
+        const base=file.name.replace(/\.[^.]+$/,"");
         if(target==="fits-table-json") {
           blob=new Blob([JSON.stringify({hdu:currentPreview.fitsTableHdu,totalRowsSampled:rows.length,fields:fields,rows:rows},null,2)],{type:"application/json;charset=utf-8"});
           name=base+".hdu-table.sample.json";
@@ -2081,7 +3095,7 @@
           name=base+".hdu-table.sample.xlsx";
         } else {
           await loadScript(LIB.papa,()=>!!window.Papa);
-          const csv=window.Papa.unparse({fields:fields,data:rows.map((row)=>fields.map((field)=>row[field]))},{newline:"\\r\\n"});
+          const csv=window.Papa.unparse({fields:fields,data:rows.map((row)=>fields.map((field)=>row[field]))},{newline:"\r\n"});
           blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
           name=base+".hdu-table.sample.csv";
         }
@@ -2089,7 +3103,7 @@
         const points=currentPreview.type==="pointcloud"?currentPreview.points:[];
         if(!points.length)throw new Error("No point-cloud sample is available to export.");
         if(target==="points-json") {
-          blob=new Blob([JSON.stringify({format:ext.replace(/^\./,""),sampleOnly:true,totalPoints:currentPreview.totalPoints,exportedPoints:points.length,bounds:currentPreview.bounds,points:points},null,2)],{type:"application/json;charset=utf-8"});
+          blob=new Blob([JSON.stringify({format:extOf(file).replace(/^\./,""),sampleOnly:true,totalPoints:currentPreview.totalPoints,exportedPoints:points.length,bounds:currentPreview.bounds,points:points},null,2)],{type:"application/json;charset=utf-8"});
           name=file.name.replace(/\.[^.]+$/,"")+".sample.json";
         } else if(target==="points-ply") {
           const lines=["ply","format ascii 1.0","comment SPACE point-cloud sample; not full source export","element vertex "+points.length,"property double x","property double y","property double z","property double intensity","property uchar classification","end_header"];
@@ -2224,7 +3238,7 @@
     setTimeout(()=>URL.revokeObjectURL(url),1500);
   }
   async function copyPreview() {
-    const value=currentPreview.text || (currentPreview.rows ? JSON.stringify(currentPreview.rows,null,2) : "");
+    const value=currentPreview.text || (currentPreview.rows ? window.SpaceConvert.toJSON(currentPreview.rows) : "");
     if(!value){status("This viewer does not expose text to copy.","warn");return;}
     try { await navigator.clipboard.writeText(value); status("Preview text copied to clipboard.","success"); }
     catch (_) { status("Clipboard access is blocked by this browser. Select and copy the visible text instead.","warn"); }
@@ -2259,23 +3273,35 @@
     clearStage();activeFile=null;$("#viewerFile").value="";$("#viewerFolder").value="";$("#viewerFileName").textContent="No file selected";
     $("#viewerFileMeta").textContent="Files stay in this browser tab";$("#viewerDetected").textContent="Ready for a file";
     $("#viewerTarget").replaceChildren(new Option("Choose a conversion…",""));$("#viewerConvert").disabled=true;
-    $("#viewerOriginal").disabled=true;$("#viewerOriginal").textContent="Download original";$("#viewerCopy").disabled=true;$("#viewerSheet").classList.add("hidden");
+    $("#viewerOriginal").disabled=true;$("#viewerOriginal").textContent="Download original";$("#viewerCopy").disabled=true;if($("#viewerInspect"))$("#viewerInspect").disabled=true;$("#viewerSheet").classList.add("hidden");hideScienceSelect();
     stage().innerHTML='<div class="viewer-empty"><span>✳</span><h3>Ready for your data</h3><p>Choose a file above. SPACE will select an appropriate viewer and list only conversions that make sense for the detected format.</p></div>';
     status("Ready. Select or drop a local file.");
   }
   function wireViewer() {
-    $("#viewerFile").addEventListener("change",(e)=>{const file=e.target.files && e.target.files[0];if(file)renderFile(file).catch((err)=>status(err.message,"error"));});
+    $("#viewerFile").addEventListener("change",(e)=>{const files=Array.from(e.target.files||[]);const file=primaryOf(files);if(file)renderFile(file).catch((err)=>status(err.message,"error"));});
     $("#viewerOpenFolder").addEventListener("click",()=>$("#viewerFolder").click());
     $("#viewerFolder").addEventListener("change",(e)=>loadZarrFolder(e.target.files).catch((err)=>status(err.message,"error")));
     const drop=$("#viewerDrop");
     drop.addEventListener("dragover",(e)=>{e.preventDefault();drop.classList.add("drag-over");});
     drop.addEventListener("dragleave",()=>drop.classList.remove("drag-over"));
-    drop.addEventListener("drop",(e)=>{e.preventDefault();drop.classList.remove("drag-over");const file=e.dataTransfer.files && e.dataTransfer.files[0];if(file)renderFile(file).catch((err)=>status(err.message,"error"));});
+    drop.addEventListener("drop",(e)=>{e.preventDefault();drop.classList.remove("drag-over");const file=primaryOf(Array.from(e.dataTransfer.files||[]));if(file)renderFile(file).catch((err)=>status(err.message,"error"));});
     $("#viewerConvert").addEventListener("click",()=>convertFile($("#viewerTarget").value));
+    const variable=$("#viewerVariable");
+    if(variable)variable.addEventListener("change",async()=>{
+      if(!activeScience)return;
+      activeScience.selected=variable.value;setTargets(scienceTargets());
+      const old=stage().querySelector(".viewer-science-preview");
+      if(old||!currentPreview.canvas){
+        try{const holder=document.createElement("div");const canvas=await renderSciencePreview(selectedScienceItem(),holder);if(old)old.replaceWith(...holder.childNodes);else if(canvas)stage().prepend(...holder.childNodes);}
+        catch(err){status("Preview image could not be drawn: "+err.message,"warn");}
+      }
+    });
     $("#viewerReset").addEventListener("click",resetViewer);
     $("#viewerCopy").addEventListener("click",copyPreview);
     $("#viewerOriginal").addEventListener("click",()=>{if(activeFile && activeFile.isRangeSource){window.open(activeFile.url,"_blank","noopener,noreferrer");return;}if(activeFile)downloadBlob(activeFile,activeFile.name);});
     $("#openRemoteFits").addEventListener("click",openRemoteFits);
+    const inspectButton=$("#viewerInspect");
+    if(inspectButton)inspectButton.addEventListener("click",()=>{if(activeFile&&!activeFile.isRangeSource&&window.SpaceInspector)window.SpaceInspector.inspect(activeFile,true);});
     $("#remoteFitsUrl").addEventListener("keydown",(e)=>{if(e.key==="Enter"){e.preventDefault();openRemoteFits();}});
   }
   function downloadFromRegistry(format) {
@@ -2286,7 +3312,7 @@
   function init() {
     wireViewer();
     resetViewer();
-    window.SpaceViewer={open:downloadFromRegistry,loadFile:renderFile,openRemoteFits:openRemoteFits};
+    window.SpaceViewer={open:downloadFromRegistry,loadFile:(file)=>{companionFiles=[];return renderFile(file);},loadFiles:(files)=>{const file=primaryOf(Array.from(files||[]));return file?renderFile(file):Promise.resolve();},openRemoteFits:openRemoteFits};
   }
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
 })();

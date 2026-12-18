@@ -48,8 +48,11 @@
     return url;
   };
 
-  let formats = [], sources = [], toolItems = [], visibleFormats = 18, selectedProvider = null;
+  let formats = [], sources = [], toolItems = [], visibleFormats = 18, searching = false;
   const SOURCE_MAP = {};
+  const LIVE_SOURCES = ["nasa", "copernicus", "eumetsat"];
+  const PAGE_SIZE = 18;
+  const collectionCache = {};
   const API_LIMIT = 20;
   const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
   const MAX_TEXT_INSPECT_BYTES = 2 * 1024 * 1024;
@@ -80,6 +83,8 @@
     {id:"esa-archives",name:"ESA Science Archives",country:"Europe",mark:"ESAC",type:"Official archive",status:"Official archive",desc:"Astronomy and science mission archive access for ESA missions.",portal:"https://www.cosmos.esa.int/web/esdc",api:"",docs:"https://www.cosmos.esa.int/",formats:[".fits",".vot",".xml",".csv",".bsp"],access:"Individual archives document account requirements and downloads."},
     {id:"international",name:"International standards & shared archives",country:"International",mark:"CCSDS",type:"Standards hub",status:"Interoperability",desc:"Cross-country space packet standards and shared data exchange models.",portal:"https://ccsds.org/",api:"",docs:"https://ccsds.org/",formats:["CCSDS TM/TC/AOS/CFDP","XFDU","PDS","FITS","SPASE"],access:"Standards documentation and implementation-code licenses are separate."}
   ];
+
+  sources = officialSources.slice();
 
   const fallbackTools = [
     {name:"FITSverify",category:"Astronomy",summary:"Official FITS conformance checker for FITS Standard 3.0. A signature sniff is not a substitute for this validator.",source:"https://heasarc.gsfc.nasa.gov/docs/software/ftools/fitsverify/",repository:"https://heasarc.gsfc.nasa.gov/docs/software/ftools/fitsverify/",license:"Review terms in the official package and CFITSIO dependencies.",run:"fitsverify filename.fits"},
@@ -131,32 +136,110 @@
     });
   }
   function renderFormats(reset = false) {
-    if (reset) visibleFormats = 18;
+    if (reset) visibleFormats = PAGE_SIZE;
     const filtered = currentFormatList();
-    $("#formatResultCount").textContent = filtered.length + " matching entries";
-    $("#formatCountLabel").textContent = filtered.length + " formats";
+    const filtersOn = !!($("#formatSearch").value.trim() || $("#formatCategory").value || $("#formatAgency").value);
+    $("#formatResultCount").textContent = filtersOn ? filtered.length + " of " + formats.length + " entries" : formats.length + " entries";
+    $("#formatCountLabel").textContent = filtered.length === 1 ? "1 format" : filtered.length + " formats";
+    $("#clearFormatFilters")?.classList.toggle("hidden", !filtersOn);
     $("#formatGrid").innerHTML = filtered.length
       ? filtered.slice(0, visibleFormats).map(renderFormatCard).join("")
-      : '<div class="empty" style="grid-column:1/-1">No matching format. Try an extension such as .fits, .cdf, .jp2, .bsp, .evt or CCSDS.</div>';
+      : '<div class="empty" style="grid-column:1/-1">No matching format. Try an extension such as <b>.fits</b>, <b>.cdf</b>, <b>.jp2</b>, <b>.bsp</b>, <b>.evt</b> or <b>CCSDS</b>.</div>';
     const more = $("#loadMoreFormats");
     if (more) {
       more.classList.toggle("hidden", filtered.length <= visibleFormats);
-      more.textContent = "Load " + Math.min(18, Math.max(0, filtered.length - visibleFormats)) + " more ↓";
+      more.textContent = "Show " + Math.min(PAGE_SIZE, Math.max(0, filtered.length - visibleFormats)) + " more of " + (filtered.length - visibleFormats) + " ↓";
     }
   }
 
+  let sourceCountry = "";
+  function renderSourceFilters() {
+    const host = $("#sourceFilters");
+    if (!host) return;
+    const counts = {};
+    sources.forEach(s => { counts[s.country] = (counts[s.country] || 0) + 1; });
+    const countries = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+    host.innerHTML = ['<button type="button" class="chip' + (sourceCountry ? "" : " on") + '" data-country="" aria-pressed="' + !sourceCountry + '">All <span>' + sources.length + '</span></button>']
+      .concat(countries.map(c => '<button type="button" class="chip' + (c === sourceCountry ? " on" : "") + '" data-country="' + escapeHTML(c) + '" aria-pressed="' + (c === sourceCountry) + '">' + escapeHTML(c) + ' <span>' + counts[c] + '</span></button>')).join("");
+  }
   function renderSources() {
-    $("#sourceGrid").innerHTML = sources.map(s => '<article class="source-card"><div class="source-top"><span class="agency-mark">' +
-      escapeHTML(s.mark) + '</span><span class="tag ' + (/live/i.test(s.status) ? "live" : "") + '">' + escapeHTML(s.status) + '</span></div><h3>' +
-      escapeHTML(s.name) + '</h3><p>' + escapeHTML(s.desc) + '</p><div class="source-links">' +
-      externalLink(s.portal, "Portal") + (s.api ? externalLink(s.api, "API") : "") + (s.docs ? externalLink(s.docs, "Docs") : "") +
-      '</div><p class="download-note" style="margin-top:12px">' + escapeHTML(s.country) + ' · ' + escapeHTML(s.access) + '</p></article>').join("");
+    renderSourceFilters();
+    const list = sourceCountry ? sources.filter(s => s.country === sourceCountry) : sources;
+    $("#sourceGrid").innerHTML = list.map(s => {
+      const live = LIVE_SOURCES.includes(s.id);
+      const tone = live ? "live" : /login|credential|key/i.test(s.status) ? "lock" : "";
+      return '<article class="source-card"><div class="source-top"><span class="agency-mark">' + escapeHTML(s.mark) + '</span><span class="tag ' + tone + '">' + escapeHTML(live ? "Live search" : s.status) + '</span></div>' +
+        '<h3>' + escapeHTML(s.name) + '</h3><p>' + escapeHTML(s.desc) + '</p>' +
+        '<p class="download-note">' + escapeHTML(s.country) + ' · ' + escapeHTML(s.access) + '</p>' +
+        '<div class="source-links">' + externalLink(s.portal, "Portal") + (s.api ? externalLink(s.api, "API") : "") + (s.docs && s.docs !== s.portal ? externalLink(s.docs, "Docs") : "") +
+        (live ? '<button type="button" class="link-btn" data-search-source="' + escapeHTML(s.id) + '">Search here →</button>' : "") + '</div></article>';
+    }).join("") || '<div class="empty" style="grid-column:1/-1">No archives for this filter.</div>';
   }
   function renderTools() {
     $("#toolGrid").innerHTML = toolItems.map(t => '<article class="tool-card"><div class="tool-kind">' + escapeHTML(t.category) +
-      '</div><h3>' + escapeHTML(t.name) + '</h3><p>' + escapeHTML(t.summary) + '</p><p><b>Reuse:</b> ' +
-      escapeHTML(t.license || "Review upstream terms") + '</p><p><b>Example:</b> <code>' + escapeHTML(t.run || "See official documentation") +
-      '</code></p><div class="source-links">' + externalLink(t.source, "Official site") + externalLink(t.repository, "Source / docs") + '</div></article>').join("");
+      '</div><h3>' + escapeHTML(t.name) + '</h3><p>' + escapeHTML(t.summary) + '</p><p class="tool-license"><b>Reuse:</b> ' +
+      escapeHTML(t.license || "Review upstream terms") + '</p>' + toolRunBlock(t.run) +
+      '<div class="source-links">' + externalLink(t.source, "Official site") + externalLink(t.repository, "Source / docs") + '</div></article>').join("");
+  }
+
+  function looksLikeCommand(text) {
+    return /^[a-z][\w.-]*(\s+[-\w./=:"'*<>]+)*$/i.test(text) && !/\s(the|and|to|for|with|of)\s/i.test(" " + text + " ") && text.length < 80;
+  }
+  function toolRunBlock(run) {
+    const text = safeText(run || "").trim();
+    if (!text) return "";
+    if (!looksLikeCommand(text)) return '<p class="tool-usage"><b>Usage:</b> ' + escapeHTML(text) + '</p>';
+    return '<div class="cmd"><code>' + escapeHTML(text) + '</code><button type="button" class="copy-btn" data-copy="' + escapeHTML(text) + '" aria-label="Copy command">Copy</button></div>';
+  }
+  async function copyText(text, button) {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (button) { const old = button.textContent; button.textContent = "Copied"; button.classList.add("done"); setTimeout(() => { button.textContent = old; button.classList.remove("done"); }, 1400); }
+      toast("Copied to clipboard");
+    } catch (_) { toast("Clipboard is blocked here. Select the text and copy it instead.", "warn"); }
+  }
+  let toastTimer = 0;
+  function toast(message, tone = "") {
+    let node = $("#toast");
+    if (!node) { node = document.createElement("div"); node.id = "toast"; node.className = "toast"; node.setAttribute("role", "status"); node.setAttribute("aria-live", "polite"); document.body.append(node); }
+    node.textContent = message;
+    node.className = "toast show" + (tone ? " " + tone : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => node.classList.remove("show"), 2400);
+  }
+  window.SpaceToast = toast;
+
+  function populateSourceSelect() {
+    const select = $("#sourceSelect");
+    const previous = select.value || "nasa";
+    select.replaceChildren();
+    const live = document.createElement("optgroup"); live.label = "Live catalogue search";
+    const portal = document.createElement("optgroup"); portal.label = "Official portal only";
+    sources.forEach(s => {
+      const option = document.createElement("option");
+      option.value = s.id;
+      option.textContent = s.name + (LIVE_SOURCES.includes(s.id) ? "" : " (" + s.country + ")");
+      (LIVE_SOURCES.includes(s.id) ? live : portal).append(option);
+    });
+    select.append(live, portal);
+    select.value = SOURCE_MAP[previous] ? previous : "nasa";
+  }
+  function updateSourceUI(showNote) {
+    const s = sourcePortal();
+    if (!s) return;
+    const isLive = LIVE_SOURCES.includes(s.id);
+    $("#openPortal").textContent = "Open " + s.mark + " portal ↗";
+    const button = $("#runSearch");
+    button.disabled = !isLive;
+    button.title = isLive ? "Run a public catalogue search." : "This archive has no public browser search API. Use its official portal.";
+    const badge = $("#searchModeTag");
+    if (badge) { badge.textContent = isLive ? "LIVE API" : "PORTAL ONLY"; badge.className = "tag " + (isLive ? "live" : "lock"); }
+    $("#exampleQueries")?.classList.toggle("hidden", !isLive);
+    if (showNote) {
+      clearStatus("searchStatus");
+      $("#searchResults").innerHTML = '<div class="empty"><b>' + escapeHTML(s.name) + '</b><br>' + escapeHTML(s.desc || "") + '<br><span class="empty-sub">' + escapeHTML(s.access || "") + '</span>' +
+        (isLive ? "" : '<div class="controls" style="justify-content:center">' + externalLink(s.portal, "Open the official portal", "btn small") + (s.docs && s.docs !== s.portal ? externalLink(s.docs, "Access docs", "btn small ghost") : "") + '</div>') + '</div>';
+    }
   }
 
   function populateFilters() {
@@ -226,7 +309,6 @@
     else if (bytes.length >= 4 && bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 0 && bytes[3] === 0x01) detected = "Possible Shapefile geometry header";
     else if (text.startsWith("ISO-10303-21")) detected = "STEP CAD exchange file";
     else if (text.startsWith("ply")) detected = "PLY mesh";
-    else if (text.startsWith("CDF")) detected = "CDF signature clue";
     else if (text.startsWith("netCDF")) detected = "NetCDF signature clue";
     else if (text.startsWith("SIMPLE")) detected = "FITS-like text header";
 
@@ -286,63 +368,84 @@
     return {detected, checks};
   }
 
+  function resetInspection(message) {
+    $("#inspectionFilename").textContent = "Awaiting file selection";
+    const badge = $("#inspectionBadge");
+    badge.textContent = "READY"; badge.className = "tag";
+    $("#inspectionResult").innerHTML = '<div class="empty">' + escapeHTML(message || "Your file's detected type, header clues, size, checksum and matching official validators will appear here.") + '</div>';
+  }
+  function checkRow(ok, text, level) {
+    const cls = level || (ok ? "" : "warn");
+    const mark = cls === "fail" ? "!" : ok ? "✓" : "△";
+    return '<div class="check-row ' + cls + '"><span class="dot">' + mark + '</span><span>' + escapeHTML(text) + '</span></div>';
+  }
   async function inspectLocalFile(file) {
     if (!file) return;
     const filename = $("#inspectionFilename");
     const badge = $("#inspectionBadge");
     const host = $("#inspectionResult");
     filename.textContent = file.name;
-    badge.textContent = "INSPECTING";
-    host.innerHTML = '<div class="status">Reading local file header…</div>';
+    badge.textContent = "INSPECTING"; badge.className = "tag";
+    host.innerHTML = '<div class="result-skeleton"></div><div class="result-skeleton short"></div><p class="hint">Reading the file header in this tab…</p>';
     const header = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
     const result = detectSignature(header, file.name);
     const ext = extensionFor(file.name);
     const matchingFormat = findFormatByExtension(file.name);
-    const checks = result.checks.map(check => '<div class="check-row ' + (check.ok ? "" : "warn") + '"><span class="dot">' + (check.ok ? "✓" : "△") + '</span><span>' + escapeHTML(check.text) + '</span></div>').join("");
-    let jsonCheck = "";
+    let rows = result.checks.map(check => checkRow(check.ok, check.text)).join("");
+    let failed = false;
+    if (!file.size) { rows = checkRow(false, "The file is empty (0 bytes).", "fail") + rows; failed = true; }
     if (file.size <= MAX_TEXT_INSPECT_BYTES && /\.(json|geojson)$/i.test(file.name)) {
       try {
         const parsed = JSON.parse(await file.text());
         if (/\.geojson$/i.test(file.name)) {
-          const validType = ["Feature","FeatureCollection","Point","MultiPoint","LineString","MultiLineString","Polygon","MultiPolygon","GeometryCollection"].includes(parsed.type);
-          jsonCheck = '<div class="check-row ' + (validType ? "" : "warn") + '"><span class="dot">' + (validType ? "✓" : "△") + '</span><span>' + (validType ? "GeoJSON-like type field recognized." : "JSON syntax is valid but the GeoJSON type field is not recognized.") + '</span></div>';
-        } else jsonCheck = '<div class="check-row"><span class="dot">✓</span><span>JSON syntax parsed successfully; product schema not validated.</span></div>';
-      } catch (_) {
-        jsonCheck = '<div class="check-row fail"><span class="dot">!</span><span>JSON parse failed. Encoding or syntax may be invalid.</span></div>';
+          const validType = ["Feature","FeatureCollection","Point","MultiPoint","LineString","MultiLineString","Polygon","MultiPolygon","GeometryCollection"].includes(parsed && parsed.type);
+          rows += checkRow(validType, validType ? "GeoJSON type field recognised (" + parsed.type + ")." : "JSON syntax is valid, but the GeoJSON type field is not recognised.");
+        } else rows += checkRow(true, "JSON syntax parsed successfully; the product schema is not validated.");
+      } catch (err) {
+        failed = true;
+        rows += checkRow(false, "JSON parse failed: " + (err.message || "syntax or encoding error") + ".", "fail");
       }
     } else if (file.size <= MAX_TEXT_INSPECT_BYTES && /\.(xml|lbl|vrt)$/i.test(file.name)) {
-      try {
-        const text = await file.text();
-        const parser = new DOMParser();
-        const xml = parser.parseFromString(text, "application/xml");
-        const error = xml.querySelector("parsererror");
-        jsonCheck = '<div class="check-row ' + (error ? "fail" : "") + '"><span class="dot">' + (error ? "!" : "✓") + '</span><span>' + (error ? "XML syntax check failed." : "XML parses as a document; PDS/GML/VRT schema and product rules not validated.") + '</span></div>';
-      } catch (_) {}
+      const text = await file.text();
+      const xml = new DOMParser().parseFromString(text, "application/xml");
+      const error = xml.querySelector("parsererror");
+      if (error) failed = true;
+      rows += checkRow(!error, error ? "XML syntax check failed." : "XML parses as a document; PDS, GML or VRT schema rules are not validated.", error ? "fail" : "");
     } else if (file.size > MAX_TEXT_INSPECT_BYTES && /\.(json|geojson|xml|lbl|vrt)$/i.test(file.name)) {
-      jsonCheck = '<div class="check-row warn"><span class="dot">△</span><span>Text syntax check skipped because file exceeds the ' + formatBytes(MAX_TEXT_INSPECT_BYTES) + ' in-browser text-check ceiling.</span></div>';
+      rows += checkRow(false, "Text syntax check skipped: the file is larger than the " + formatBytes(MAX_TEXT_INSPECT_BYTES) + " in-browser limit.");
     }
-    let checksum = '<div class="metric-mini"><div><small>SHA-256</small><strong>Not computed</strong></div></div>';
-    if (file.size <= MAX_HASH_BYTES && crypto?.subtle) {
+    let checksum = '<div class="hash-box"><small>SHA-256</small><code>Not available in this browser</code></div>';
+    if (file.size > MAX_HASH_BYTES) {
+      checksum = '<div class="hash-box"><small>SHA-256</small><code>Skipped: files over ' + formatBytes(MAX_HASH_BYTES) + ' need a local tool (sha256sum)</code></div>';
+    } else if (globalThis.crypto && crypto.subtle) {
       try {
-        const buffer = await file.arrayBuffer();
-        const digest = await crypto.subtle.digest("SHA-256", buffer);
-        const hash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2,"0")).join("");
-        checksum = '<div class="status">SHA-256: ' + hash + '</div>';
-      } catch (_) {
-        checksum = '<div class="status">SHA-256 not available in this browser context.</div>';
-      }
-    } else if (file.size > MAX_HASH_BYTES) {
-      checksum = '<div class="status">SHA-256 skipped: file is larger than ' + formatBytes(MAX_HASH_BYTES) + '. Use a local checksum tool for large files.</div>';
+        const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+        const hash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+        checksum = '<div class="hash-box"><small>SHA-256</small><code>' + hash + '</code><button type="button" class="copy-btn" data-copy="' + hash + '">Copy</button></div>';
+      } catch (_) { /* keep the fallback text */ }
     }
-    const links = matchingFormat ? externalLink(matchingFormat.tool, "Open official validator") + externalLink(matchingFormat.docs, "Read format spec") : "";
-    host.innerHTML = '<div class="metric-mini"><div><small>SIZE</small><strong>' + escapeHTML(formatBytes(file.size)) + '</strong></div><div><small>EXTENSION</small><strong>' + escapeHTML(ext) + '</strong></div><div><small>FILE TYPE CLUE</small><strong style="font-size:11px">' + escapeHTML(result.detected) + '</strong></div></div><div class="panel-sub">Initial checks (not certification)</div><div class="check-list">' + checks + jsonCheck + '</div>' + checksum + (matchingFormat ? '<div class="status">Catalogue match: ' + escapeHTML(matchingFormat.name) + ' · ' + escapeHTML(matchingFormat.group) + '</div>' : '<div class="status">No exact registry entry matched this suffix. Search the Format Atlas for a related product.</div>') + '<div class="controls">' + links + '<button type="button" class="btn small" id="clearInspection">Clear report</button></div><div class="callout">This report is a lightweight, local inspection. It does not certify standards compliance, data integrity, scientific validity, calibration or mission-specific semantics. Raw input files are not uploaded by the inspector.</div>';
-    badge.textContent = result.checks.some(c => !c.ok) ? "REVIEW" : "INSPECTED";
-    $("#clearInspection").addEventListener("click", () => {
-      $("#inspectionFilename").textContent = "Awaiting file selection";
-      $("#inspectionBadge").textContent = "READY";
-      $("#inspectionResult").innerHTML = '<div class="empty">Your file report was cleared. No file was uploaded.</div>';
-    });
+    const links = matchingFormat ? externalLink(matchingFormat.tool, "Official validator", "btn small") + externalLink(matchingFormat.docs, "Format spec", "btn small ghost") : "";
+    host.innerHTML =
+      '<div class="metric-mini"><div><small>SIZE</small><strong>' + escapeHTML(formatBytes(file.size)) + '</strong></div><div><small>EXTENSION</small><strong>' + escapeHTML(ext) + '</strong></div><div><small>FILE TYPE CLUE</small><strong class="clue">' + escapeHTML(result.detected) + '</strong></div></div>' +
+      '<div class="panel-sub">First checks (not a certification)</div><div class="check-list">' + rows + '</div>' + checksum +
+      (matchingFormat ? '<div class="status">Registry match: ' + escapeHTML(matchingFormat.name) + ' · ' + escapeHTML(matchingFormat.group) + '</div>'
+        : '<div class="status">No registry entry matches this suffix. Try searching the Format atlas for a related product.</div>') +
+      '<div class="controls">' + links + '<button type="button" class="btn small ghost" id="clearInspection">Clear report</button></div>';
+    const review = failed || result.checks.some(c => !c.ok);
+    badge.textContent = failed ? "PROBLEM FOUND" : review ? "REVIEW" : "LOOKS OK";
+    badge.className = "tag " + (failed ? "fail" : review ? "lock" : "live");
+    $("#clearInspection").addEventListener("click", () => resetInspection("Report cleared. Nothing was uploaded."));
   }
+  async function inspectSafely(file, scroll) {
+    if (!file) return;
+    if (scroll) $("#inspector").scrollIntoView({ behavior: "smooth", block: "start" });
+    try { await inspectLocalFile(file); }
+    catch (err) {
+      $("#inspectionBadge").textContent = "ERROR"; $("#inspectionBadge").className = "tag fail";
+      $("#inspectionResult").innerHTML = '<div class="status error">The inspection could not finish: ' + escapeHTML(err.message || String(err)) + '</div>';
+    }
+  }
+  window.SpaceInspector = { inspect: inspectSafely };
 
   function setBusy(button, busy, label = "Searching…") {
     if (!button) return;
@@ -434,7 +537,7 @@
   }
   async function searchCopernicus(query, limit, temporal) {
     const base = "https://stac.dataspace.copernicus.eu/v1";
-    const all = await fetchJSON(base + "/collections?limit=200");
+    const all = collectionCache.copernicus || (collectionCache.copernicus = await fetchJSON(base + "/collections?limit=200"));
     const collections = all.collections || [];
     const q = normalize(query).split(/\s+/).filter(w => w.length > 2);
     const ranked = collections.map(c => {
@@ -466,7 +569,7 @@
     });
   }
   async function searchEumetsat(query, limit) {
-    const data = await fetchJSON("https://api.eumetsat.int/data/browse/1.0.0/collections?format=json");
+    const data = collectionCache.eumetsat || (collectionCache.eumetsat = await fetchJSON("https://api.eumetsat.int/data/browse/1.0.0/collections?format=json"));
     const q = normalize(query).split(/\s+/).filter(w=>w.length>2);
     const list = (data.links || []).filter(link => link.rel === "collection/details" || link.datasetTitle).map(link => ({
       title:link.datasetTitle || link.title, id:link.title, summary:"Products in collection: " + (link.numberOfProducts ?? "not provided"),
@@ -481,24 +584,30 @@
   async function runCatalogueSearch() {
     const button=$("#runSearch");
     const provider=sourcePortal();
+    if (searching) return;
+    if (!LIVE_SOURCES.includes(provider.id)) { updateSourceUI(true); showStatus("searchStatus", provider.name + " has no public browser search API, so SPACE can't query it directly. Use the official portal button.", "error"); return; }
     const query=$("#queryInput").value.trim() || "Earth observation";
     const limit=Math.min(API_LIMIT,Math.max(1,Number($("#resultLimit").value)||10));
     try {
       const temporal=timeRange();
+      searching=true;
       setBusy(button,true,"Querying provider…");
       clearStatus("searchStatus");
-      $("#searchResults").innerHTML='<div class="empty">Waiting for ' + escapeHTML(provider.name) + '…</div>';
+      $("#searchResults").innerHTML='<div class="result-skeleton"></div><div class="result-skeleton"></div><div class="result-skeleton"></div><p class="hint" style="text-align:center">Asking ' + escapeHTML(provider.name) + '…</p>';
+      const started=performance.now();
       let results;
       if(provider.id==="nasa") results=await searchNasa(query,limit,temporal);
       else if(provider.id==="copernicus") results=await searchCopernicus(query,limit,temporal);
       else if(provider.id==="eumetsat") results=await searchEumetsat(query,limit);
       else throw new Error("This source currently has an official portal link but no anonymous live browser API integration. " + (provider.access || "Follow its access instructions."));
       renderSearchResults(results);
-      showStatus("searchStatus","Search completed against "+provider.name+". "+results.length+" catalogue result(s) returned. A listed result or API record does not guarantee that the actual product download is anonymous or CORS-enabled.","success");
+      const seconds=((performance.now()-started)/1000).toFixed(1);
+      const dateNote=provider.id==="eumetsat"&&temporal?" The EUMETSAT browse API lists collections, so the date range was not applied.":"";
+      showStatus("searchStatus",results.length+" result"+(results.length===1?"":"s")+" from "+provider.name+" in "+seconds+" s."+dateNote+" Some downloads may still need a free account with the provider.","success");
     } catch (err) {
       showStatus("searchStatus",(err.message || String(err))+" Open the official portal to continue.", "error");
       $("#searchResults").innerHTML='<div class="empty">The live browser search could not complete. This can happen when a provider is down or has a browser-origin restriction. No access control was bypassed.</div>';
-    } finally { setBusy(button,false); }
+    } finally { searching=false; setBusy(button,false); updateSourceUI(false); }
   }
 
   function downloadBlob(blob, name) {
@@ -539,80 +648,196 @@
   }
 
   function portalForSource() { const s=sourcePortal(); if(s?.portal) window.open(s.portal,"_blank","noopener,noreferrer"); }
+  function debounce(fn, wait) { let t = 0; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), wait); }; }
+  function isTyping(target) { return target && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName)); }
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    const button = $("#themeToggle");
+    if (button) {
+      const dark = theme === "dark";
+      button.setAttribute("aria-pressed", String(dark));
+      button.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+      button.title = button.getAttribute("aria-label");
+      button.textContent = dark ? "☀" : "☾";
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = theme === "dark" ? "#050b15" : "#eaf2f5";
+  }
+  function wireTheme() {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    $("#themeToggle")?.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      applyTheme(next);
+      try { localStorage.setItem("space-theme", next); } catch (_) { /* private mode */ }
+    });
+  }
+
+  function wireNavigation() {
+    const nav = $("#mainNav"), toggle = $("#menuToggle");
+    const setOpen = (open) => { nav.classList.toggle("open", open); toggle.setAttribute("aria-expanded", String(open)); toggle.textContent = open ? "✕" : "☰"; };
+    toggle.addEventListener("click", (e) => { e.stopPropagation(); setOpen(!nav.classList.contains("open")); });
+    $$("#mainNav a").forEach(a => a.addEventListener("click", () => setOpen(false)));
+    document.addEventListener("click", (e) => { if (nav.classList.contains("open") && !nav.contains(e.target)) setOpen(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && nav.classList.contains("open")) { setOpen(false); toggle.focus(); } });
+    $$("[data-scroll]").forEach(button => button.addEventListener("click", () => $(button.dataset.scroll)?.scrollIntoView({ behavior: "smooth" })));
+
+    // Highlight the section that is currently on screen.
+    const links = new Map($$("#mainNav a").map(a => [a.getAttribute("href").slice(1), a]));
+    if ("IntersectionObserver" in window) {
+      const seen = new Map();
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => seen.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0));
+        let best = "", score = 0;
+        seen.forEach((ratio, id) => { if (ratio > score) { score = ratio; best = id; } });
+        links.forEach((a, id) => { const on = id === best; a.classList.toggle("active", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+      }, { rootMargin: "-80px 0px -45% 0px", threshold: [0, .1, .25, .5] });
+      links.forEach((_, id) => { const section = document.getElementById(id); if (section) observer.observe(section); });
+    }
+
+    const top = $("#backToTop");
+    if (top) {
+      const onScroll = () => top.classList.toggle("show", window.scrollY > 900);
+      window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+      top.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+    }
+  }
+
+  // Dropping a file anywhere on the page opens it in the viewer instead of navigating away.
+  function wireGlobalDrop() {
+    let depth = 0;
+    const overlay = $("#dropOverlay");
+    const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
+    const inZone = (e) => e.target.closest && e.target.closest("#viewerDrop, #fileDrop");
+    window.addEventListener("dragenter", e => { if (!hasFiles(e)) return; depth++; if (!inZone(e)) overlay?.classList.add("show"); });
+    window.addEventListener("dragleave", e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) overlay?.classList.remove("show"); });
+    window.addEventListener("dragover", e => { if (!hasFiles(e)) return; e.preventDefault(); overlay?.classList.toggle("show", !inZone(e)); });
+    window.addEventListener("drop", e => {
+      if (!hasFiles(e)) return;
+      depth = 0; overlay?.classList.remove("show");
+      if (inZone(e)) return; // the drop zones handle their own files
+      e.preventDefault();
+      const files = Array.from(e.dataTransfer.files || []);
+      if (!files.length || !window.SpaceViewer) return;
+      $("#viewer").scrollIntoView({ behavior: "smooth", block: "start" });
+      const open = window.SpaceViewer.loadFiles ? window.SpaceViewer.loadFiles(files) : window.SpaceViewer.loadFile(files[0]);
+      open.catch(err => toast(err.message || String(err), "warn"));
+    });
+  }
+
   function wireEvents() {
-    $("#formatSearch").addEventListener("input",()=>renderFormats(true));
-    $("#formatCategory").addEventListener("change",()=>renderFormats(true));
-    $("#formatAgency").addEventListener("change",()=>renderFormats(true));
-    $("#loadMoreFormats").addEventListener("click",()=>{visibleFormats+=18;renderFormats();});
-    $("#formatGrid").addEventListener("click",(event)=>{
-      const button=event.target.closest("[data-extension]");
-      if(!button)return;
-      const ext=button.dataset.extension||"";
-      $("#viewerExtensionHint").textContent=ext?"Suggested type: "+ext+" — choose a matching local file to open it.":"Choose a local file to open.";
-      $("#viewer").scrollIntoView({behavior:"smooth",block:"start"});
+    const rerender = () => renderFormats(true);
+    $("#formatSearch").addEventListener("input", debounce(rerender, 120));
+    $("#formatCategory").addEventListener("change", rerender);
+    $("#formatAgency").addEventListener("change", rerender);
+    $("#clearFormatFilters")?.addEventListener("click", () => {
+      $("#formatSearch").value = ""; $("#formatCategory").value = ""; $("#formatAgency").value = "";
+      rerender(); $("#formatSearch").focus();
+    });
+    $("#loadMoreFormats").addEventListener("click", () => { visibleFormats += PAGE_SIZE; renderFormats(); });
+    $("#formatGrid").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-extension]");
+      if (!button) return;
+      const ext = button.dataset.extension || "";
+      $("#viewerExtensionHint").textContent = ext ? "Suggested type: " + ext + ". Choose a matching local file to open it." : "Choose a local file to open.";
+      if (ext.startsWith(".")) $("#viewerFile").setAttribute("accept", ext); else $("#viewerFile").removeAttribute("accept");
+      $("#viewer").scrollIntoView({ behavior: "smooth", block: "start" });
       $("#viewerFile").click();
+      setTimeout(() => $("#viewerFile").removeAttribute("accept"), 1000);
     });
-    $("#runSearch").addEventListener("click",runCatalogueSearch);
-    $("#openPortal").addEventListener("click",portalForSource);
-    $("#sourceSelect").addEventListener("change",()=>{
-      const s=sourcePortal(); selectedProvider=s;
-      $("#openPortal").textContent="Open "+s.mark+" portal ↗";
-      const button=$("#runSearch");
-      button.disabled=!["nasa","copernicus","eumetsat"].includes(s.id);
-      button.title=button.disabled?"No anonymous live browser search is configured for this portal.":"Run a public catalogue search.";
-      $("#searchResults").innerHTML='<div class="empty">Selected '+escapeHTML(s.name)+'. '+escapeHTML(s.access)+' </div>';
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target)) {
+        e.preventDefault();
+        $("#formats").scrollIntoView({ behavior: "smooth", block: "start" });
+        $("#formatSearch").focus({ preventScroll: true });
+      }
     });
-    $("#queryInput").addEventListener("keydown",e=>{if(e.key==="Enter")runCatalogueSearch();});
-    $("#fetchUrl").addEventListener("click",fetchDirectFile);
-    $("#openUrl").addEventListener("click",()=>{
-      try{const url=safeHttpURL($("#fileUrl").value.trim());window.open(url.href,"_blank","noopener,noreferrer");}
-      catch(err){showStatus("fetchStatus",err.message,"error");}
+    document.addEventListener("click", (e) => {
+      const copy = e.target.closest("[data-copy]");
+      if (copy) copyText(copy.dataset.copy, copy);
     });
-    $("#localFile").addEventListener("change",async(event)=>{
-      const file=event.target.files?.[0];
-      if(file){try{await inspectLocalFile(file);}catch(err){showStatus("inspectionResult","Inspection failed: "+(err.message||String(err)),"error");}}
-      event.target.value="";
+
+    $("#runSearch").addEventListener("click", runCatalogueSearch);
+    $("#openPortal").addEventListener("click", portalForSource);
+    $("#sourceSelect").addEventListener("change", () => updateSourceUI(true));
+    $("#queryInput").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); runCatalogueSearch(); } });
+    $("#exampleQueries")?.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-query]");
+      if (!chip) return;
+      $("#queryInput").value = chip.dataset.query;
+      runCatalogueSearch();
     });
-    const drop=$("#fileDrop");
-    drop.addEventListener("dragover",e=>{e.preventDefault();drop.style.borderColor="var(--cyan)";});
-    drop.addEventListener("dragleave",()=>{drop.style.borderColor="";});
-    drop.addEventListener("drop",async e=>{e.preventDefault();drop.style.borderColor="";const file=e.dataTransfer.files?.[0];if(file){try{await inspectLocalFile(file);}catch(err){showStatus("inspectionResult","Inspection failed: "+(err.message||String(err)),"error");}}});
-    $("#menuToggle").addEventListener("click",()=>$("#mainNav").classList.toggle("open"));
-    $$("#mainNav a").forEach(a=>a.addEventListener("click",()=>$("#mainNav").classList.remove("open")));
-    $$("[data-scroll]").forEach(button=>button.addEventListener("click",()=>$(button.dataset.scroll)?.scrollIntoView({behavior:"smooth"})));
+    $("#fetchUrl").addEventListener("click", fetchDirectFile);
+    $("#fileUrl").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); fetchDirectFile(); } });
+    $("#openUrl").addEventListener("click", () => {
+      try { const url = safeHttpURL($("#fileUrl").value.trim()); window.open(url.href, "_blank", "noopener,noreferrer"); }
+      catch (err) { showStatus("fetchStatus", err.message, "error"); }
+    });
+
+    $("#localFile").addEventListener("change", async (event) => {
+      const file = event.target.files?.[0];
+      await inspectSafely(file, false);
+      event.target.value = "";
+    });
+    const drop = $("#fileDrop");
+    drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("drag-over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("drag-over"));
+    drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("drag-over"); inspectSafely(e.dataTransfer.files?.[0], false); });
+    drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#localFile").click(); } });
+
+    $("#sourceFilters")?.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-country]");
+      if (!chip) return;
+      sourceCountry = chip.dataset.country; renderSources();
+    });
+    $("#sourceGrid").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-search-source]");
+      if (!btn) return;
+      $("#sourceSelect").value = btn.dataset.searchSource; updateSourceUI(true);
+      $("#finder").scrollIntoView({ behavior: "smooth", block: "start" });
+      $("#queryInput").focus({ preventScroll: true });
+    });
+
+    wireNavigation();
+    wireGlobalDrop();
   }
 
   async function init() {
-    sources.forEach(s=>SOURCE_MAP[s.id]=s);
+    wireTheme();
+    sources.forEach(s => SOURCE_MAP[s.id] = s);
     try {
-      const [formatResponse, sourceResponse, toolResponse]=await Promise.all([
-        fetch("./data/formats.json",{cache:"no-cache"}),
-        fetch("./data/sources.json",{cache:"no-cache"}),
-        fetch("./data/tools.json",{cache:"no-cache"})
+      const [formatResponse, sourceResponse, toolResponse] = await Promise.all([
+        fetch("./data/formats.json", { cache: "no-cache" }),
+        fetch("./data/sources.json", { cache: "no-cache" }),
+        fetch("./data/tools.json", { cache: "no-cache" })
       ]);
-      if(!formatResponse.ok)throw new Error("Format registry could not be loaded.");
-      formats=await formatResponse.json();
-      if(sourceResponse.ok) {
-        const registry=await sourceResponse.json();
-        registry.forEach(official=>{ if(SOURCE_MAP[official.id]) Object.assign(SOURCE_MAP[official.id],official); });
-        // Add registry-only country portals not already included in fallback order.
-        sources.splice(0,sources.length,...registry);
+      if (!formatResponse.ok) throw new Error("Format registry could not be loaded.");
+      formats = await formatResponse.json();
+      if (sourceResponse.ok) {
+        const registry = await sourceResponse.json();
+        if (Array.isArray(registry) && registry.length) sources = registry;
       }
-      if(toolResponse.ok)toolItems=await toolResponse.json(); else toolItems=fallbackTools;
-    } catch(err) {
-      console.error("Registry load error:",err);
-      $("#formatGrid").innerHTML='<div class="empty">Could not load data/formats.json. Make sure the site is opened through GitHub Pages or a local HTTP server, not a restrictive file:// origin.</div>';
-      formats=[];
-      toolItems=fallbackTools;
+      toolItems = toolResponse.ok ? await toolResponse.json() : fallbackTools;
+    } catch (err) {
+      console.error("Registry load error:", err);
+      formats = [];
+      toolItems = fallbackTools;
     }
-    if(!toolItems.length)toolItems=fallbackTools;
-    sources.forEach(s=>SOURCE_MAP[s.id]=s);
+    if (!Array.isArray(toolItems) || !toolItems.length) toolItems = fallbackTools;
+    Object.keys(SOURCE_MAP).forEach(k => delete SOURCE_MAP[k]);
+    sources.forEach(s => SOURCE_MAP[s.id] = s);
+    populateSourceSelect();
     populateFilters();
+    if (!formats.length) {
+      $("#formatGrid").innerHTML = '<div class="empty" style="grid-column:1/-1">Could not load data/formats.json. Open the site through GitHub Pages or a local web server (for example <code>python3 -m http.server</code>), not straight from the file system.</div>';
+      $("#formatResultCount").textContent = "Registry unavailable";
+    }
     renderSources();
     renderTools();
     wireEvents();
-    selectedProvider=sourcePortal();
-    $("#formatCount").textContent=formats.length+" / "+new Set(formats.flatMap(f=>f.extensions||[])).size;
+    updateSourceUI(false);
+    $("#agencyCount").textContent = new Set(sources.map(s => s.country)).size;
+    $("#sourceCount").textContent = sources.length + " archives";
   }
   init();
 })();

@@ -48,7 +48,7 @@
     return url;
   };
 
-  let formats = [], sources = [], toolItems = [], visibleFormats = 18, searching = false;
+  let formats = [], sources = [], toolItems = [], visibleFormats = 18, searching = false, searchRun = 0;
   const SOURCE_MAP = {};
   const LIVE_SOURCES = ["nasa", "copernicus", "eumetsat"];
   const PAGE_SIZE = 18;
@@ -236,6 +236,7 @@
     if (badge) { badge.textContent = isLive ? "LIVE API" : "PORTAL ONLY"; badge.className = "tag " + (isLive ? "live" : "lock"); }
     $("#exampleQueries")?.classList.toggle("hidden", !isLive);
     if (showNote) {
+      searchRun++; // the panel now belongs to this provider, so any search still in flight is outdated
       clearStatus("searchStatus");
       $("#searchResults").innerHTML = '<div class="empty"><b>' + escapeHTML(s.name) + '</b><br>' + escapeHTML(s.desc || "") + '<br><span class="empty-sub">' + escapeHTML(s.access || "") + '</span>' +
         (isLive ? "" : '<div class="controls" style="justify-content:center">' + externalLink(s.portal, "Open the official portal", "btn small") + (s.docs && s.docs !== s.portal ? externalLink(s.docs, "Access docs", "btn small ghost") : "") + '</div>') + '</div>';
@@ -588,6 +589,7 @@
     if (!LIVE_SOURCES.includes(provider.id)) { updateSourceUI(true); showStatus("searchStatus", provider.name + " has no public browser search API, so SPACE can't query it directly. Use the official portal button.", "error"); return; }
     const query=$("#queryInput").value.trim() || "Earth observation";
     const limit=Math.min(API_LIMIT,Math.max(1,Number($("#resultLimit").value)||10));
+    const run=++searchRun;
     try {
       const temporal=timeRange();
       searching=true;
@@ -600,11 +602,13 @@
       else if(provider.id==="copernicus") results=await searchCopernicus(query,limit,temporal);
       else if(provider.id==="eumetsat") results=await searchEumetsat(query,limit);
       else throw new Error("This source currently has an official portal link but no anonymous live browser API integration. " + (provider.access || "Follow its access instructions."));
+      if (run!==searchRun) return;
       renderSearchResults(results);
       const seconds=((performance.now()-started)/1000).toFixed(1);
       const dateNote=provider.id==="eumetsat"&&temporal?" The EUMETSAT browse API lists collections, so the date range was not applied.":"";
       showStatus("searchStatus",results.length+" result"+(results.length===1?"":"s")+" from "+provider.name+" in "+seconds+" s."+dateNote+" Some downloads may still need a free account with the provider.","success");
     } catch (err) {
+      if (run!==searchRun) return;
       showStatus("searchStatus",(err.message || String(err))+" Open the official portal to continue.", "error");
       $("#searchResults").innerHTML='<div class="empty">The live browser search could not complete. This can happen when a provider is down or has a browser-origin restriction. No access control was bypassed.</div>';
     } finally { searching=false; setBusy(button,false); updateSourceUI(false); }
